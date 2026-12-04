@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, GameState, PlayerId } from '../types/game';
 import { applyAction, createInitialState, GameError, replay } from '../engine/gameState';
-import { getMonster } from '../data/monsters';
+import { captureLanding } from '../engine/capture';
 import { FLAG_ITEM, suggestPlacement } from '../engine/placement';
 
 /** 捕獲を全問正解で終わらせ、アクション列も記録する */
@@ -17,7 +17,7 @@ function playToTeamComplete(seed: number): { state: GameState; actions: Action[]
     const c = s.capture!;
     if (c.stage === 'reveal') act({ type: 'END_REVEAL' });
     else if (c.stage === 'answer')
-      act({ type: 'SUBMIT_ANSWER', player: c.currentPlayer, answer: getMonster(c.target!).path });
+      act({ type: 'SUBMIT_ANSWER', player: c.currentPlayer, answer: captureLanding(s, c.target!) });
     else act({ type: 'ACK_CAPTURE_RESULT' });
   }
   return { state: s, actions };

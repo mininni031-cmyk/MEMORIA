@@ -156,7 +156,7 @@ export interface RosterEntry {
 }
 
 /** 陣営の魔獣一覧（ランク順）。捕獲済みモンスターの画像と固有経路を常時確認できる */
-export function Roster({ player, entries, title, empty = 'まだ仲間がいない' }: { player: PlayerId; entries: RosterEntry[]; title?: ReactNode; empty?: string }) {
+export function Roster({ player, entries, title, empty = '未捕獲' }: { player: PlayerId; entries: RosterEntry[]; title?: ReactNode; empty?: string }) {
   const sorted = [...entries].sort((a, b) => getMonster(a.defId).rank - getMonster(b.defId).rank);
   return (
     <section className={`roster roster--${player.toLowerCase()}`}>
@@ -166,7 +166,21 @@ export function Roster({ player, entries, title, empty = 'まだ仲間がいな�
         <span className="roster__count">{entries.length}/5</span>
       </h3>
       <ul className="roster__list">
-        {sorted.map((e) => {
+        {[1, 2, 3, 4, 5].map((rank) => {
+          const e = sorted.find((x) => getMonster(x.defId).rank === rank);
+          if (!e) {
+            return (
+              <li key={`empty-${rank}`}>
+                <div className="unit unit--empty">
+                  <span className="unit__rank">{roman(rank)}</span>
+                  <span className="unit__meta">
+                    <small>RANK {roman(rank)}</small>
+                    <strong>{empty}</strong>
+                  </span>
+                </div>
+              </li>
+            );
+          }
           const def = getMonster(e.defId);
           const Tag = e.onClick ? 'button' : 'div';
           return (
@@ -188,7 +202,6 @@ export function Roster({ player, entries, title, empty = 'まだ仲間がいな�
             </li>
           );
         })}
-        {entries.length === 0 && <li className="roster__empty">{empty}</li>}
       </ul>
     </section>
   );

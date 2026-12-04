@@ -303,8 +303,8 @@
 
 /* 一覧：カード → 魔獣を横に並べる */
 .monster--panel { flex-direction: row; justify-content: flex-start; gap: 6px; width: auto; height: auto; flex: none; }
-.monster--panel .monster__card { width: 46px; height: 46px; }
-.monster--panel .monster__body { width: 44px; height: 44px; }
+.monster--panel .monster__card { width: 58px; height: 58px; }
+.monster--panel .monster__body { width: 58px; height: 58px; }
 
 .monster.is-selected .monster__body { filter: drop-shadow(0 0 6px var(--gold-hi)) drop-shadow(0 0 2px var(--gold-hi)); }
 .monster.is-stunned .monster__img { filter: grayscale(0.8) brightness(0.8); }
@@ -427,6 +427,9 @@
 
 /* ---------- 陣営の魔獣一覧 ---------- */
 .roster {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   background: linear-gradient(rgba(31, 38, 36, 0.94), rgba(20, 25, 24, 0.94));
   box-shadow: 0 0 0 1px #000, 0 0 0 2px rgba(210, 173, 98, 0.45), 0 10px 24px rgba(0, 0, 0, 0.45);
   margin: 3px;
@@ -445,15 +448,18 @@
   border-bottom: 1px solid rgba(210, 173, 98, 0.3);
 }
 .roster__count { margin-left: auto; font: 700 13px var(--font-latin); color: var(--gold); }
-.roster__list { list-style: none; margin: 0; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+.roster__list { list-style: none; margin: 0; padding: 8px; flex: 1; min-height: 0; display: grid; grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.roster--palette .roster__list { grid-template-rows: repeat(6, minmax(0, 1fr)); }
+.roster__list > li { display: flex; min-height: 0; }
+.roster__list > li > .unit { height: 100%; }
 .roster__empty { padding: 14px 8px; font-size: var(--fs-xs); color: var(--text-dim); text-align: center; }
 .unit {
   width: 100%;
   display: grid;
-  grid-template-columns: 26px auto minmax(0, 1fr) auto;
+  grid-template-columns: 30px auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px 6px 6px;
+  gap: 12px;
+  padding: 6px 12px 6px 10px;
   text-align: left;
   border: 0;
   background: rgba(255, 255, 255, 0.03);
@@ -464,14 +470,14 @@
 .unit.is-clickable:hover { background: rgba(244, 220, 156, 0.12); box-shadow: inset 0 0 0 1px rgba(244, 220, 156, 0.5); }
 .unit.is-selected { background: rgba(244, 220, 156, 0.2); box-shadow: inset 0 0 0 2px var(--gold-hi), 0 0 14px rgba(244, 220, 156, 0.3); }
 .unit.is-dim { opacity: 0.55; }
-.unit__rank { width: 26px; height: 26px; display: grid; place-items: center; font: 700 12px/1 var(--font-latin); color: #2a1d0e; background: radial-gradient(circle at 35% 30%, var(--gold-hi), #a77a2f); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.unit__rank { width: 30px; height: 30px; display: grid; place-items: center; font: 700 12px/1 var(--font-latin); color: #2a1d0e; background: radial-gradient(circle at 35% 30%, var(--gold-hi), #a77a2f); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .unit__meta { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
-.unit__meta strong { font: 800 15px var(--font-display); color: var(--parch); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.unit__meta strong { font: 800 17px var(--font-display); color: var(--parch); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .unit__meta small { font-size: var(--fs-xs); color: var(--text-dim); }
 .unit__note { font-style: normal; font-size: 12px; font-weight: 700; color: var(--ng); }
 .unit__note.is-ok { color: var(--ok); }
 .unit .key { color: var(--gold); }
-.unit__flag { width: 96px; height: 46px; display: block; position: relative; }
+.unit__flag { width: 122px; height: 58px; display: block; position: relative; }
 .unit__flag .flag { position: absolute; inset: 0; }
 .unit.is-placed { box-shadow: inset 3px 0 0 var(--ok), inset 0 0 0 1px rgba(210, 173, 98, 0.14); }
 .unit.is-placed.is-selected { box-shadow: inset 3px 0 0 var(--ok), inset 0 0 0 2px var(--gold-hi); }
@@ -496,3 +502,50 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.unit--empty { grid-template-columns: 30px minmax(0, 1fr); background: rgba(0, 0, 0, 0.22); box-shadow: inset 0 0 0 1px rgba(210, 173, 98, 0.12); }
+.unit--empty .unit__rank { filter: grayscale(1) brightness(0.55); }
+.unit--empty .unit__meta strong { color: rgba(242, 228, 196, 0.35); font-size: 15px; }
+.unit--empty .unit__meta small { color: rgba(210, 173, 98, 0.5); font-family: var(--font-latin); letter-spacing: 0.2em; }
+
+/* ---------- 草むら（捕獲フェーズ） ---------- */
+.grass { display: grid; place-items: end center; pointer-events: none; }
+.grass__img, .grass__svg { width: 84%; height: 84%; object-fit: contain; filter: drop-shadow(0 2px 1px rgba(30, 40, 10, 0.35)); transform-origin: 50% 90%; }
+.grass.is-rustling .grass__svg, .grass.is-rustling .grass__img { animation: rustle 0.32s ease-in-out infinite alternate; animation-delay: inherit; }
+@keyframes rustle {
+  from { transform: rotate(-6deg) scaleY(0.96); }
+  to { transform: rotate(6deg) scaleY(1.04); }
+}
+.board__cell.is-pickable { cursor: pointer; }
+.board__cell.is-pickable:hover { box-shadow: inset 0 0 0 3px var(--gold-hi); background-color: rgba(244, 220, 156, 0.22); }
+.board__cell.is-start { box-shadow: inset 0 0 0 3px #b98cff, inset 0 0 18px rgba(185, 140, 255, 0.6); }
+.board__cell.is-wrong-pick::after {
+  content: '';
+  position: absolute;
+  inset: 18%;
+  z-index: 5;
+  background:
+    linear-gradient(45deg, transparent 42%, #ff5a46 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, #ff5a46 42% 58%, transparent 58%);
+  filter: drop-shadow(0 0 2px #000);
+}
+.pop { animation: pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes pop { from { transform: translateY(30%) scale(0.4); opacity: 0; } }
+.board-flash--hide { color: #c9f08a; font-size: 52px; animation-duration: 1.6s; }
+
+/* 出題 */
+.quarry { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.quarry__portrait {
+  width: 132px;
+  height: 132px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.7), rgba(210, 173, 98, 0.25) 70%);
+  box-shadow: 0 0 0 2px var(--bronze), 0 0 0 5px rgba(59, 42, 18, 0.2);
+  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+}
+.quarry__portrait img { width: 116px; height: 116px; object-fit: contain; }
+.quarry__portrait.is-hidden img { filter: brightness(0) opacity(0.55); }
+.quarry__q { margin: 2px 0 4px; display: flex; flex-direction: column; line-height: 1.3; }
+.quarry__q strong { font: 800 24px var(--font-display); letter-spacing: 0.08em; color: #2a1d0e; }
+.quarry__q span { font-weight: 800; color: var(--ink-soft); }

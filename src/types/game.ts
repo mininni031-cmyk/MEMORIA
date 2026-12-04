@@ -54,8 +54,10 @@ export interface CaptureResult {
   player: PlayerId;
   /** 回答対象のモンスター */
   defId: string;
-  /** 回答内容（wrong のみ） */
-  answer?: string;
+  /** タップしたマス（wrong のみ） */
+  answer?: Coord;
+  /** 対象モンスターの正しい着地点 */
+  landing: Coord;
   /** 失敗上限到達による自動付与（発生時のみ） */
   grants?: { player: PlayerId; defId: string }[];
 }
@@ -154,7 +156,7 @@ export interface GameState {
 export type Action =
   | { type: 'START_GAME' }
   | { type: 'END_REVEAL' }
-  | { type: 'SUBMIT_ANSWER'; player: PlayerId; answer: string }
+  | { type: 'SUBMIT_ANSWER'; player: PlayerId; answer: Coord } // 着地点だと思う草むらのマス
   | { type: 'CAPTURE_TIMEOUT'; player: PlayerId }
   | { type: 'ACK_CAPTURE_RESULT' }
   | { type: 'BEGIN_PLACEMENT' }

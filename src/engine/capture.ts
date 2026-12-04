@@ -1,7 +1,8 @@
-import type { CaptureResult, CaptureState, GameState, PlayerId, Rank } from '../types/game';
+import type { CaptureResult, CaptureState, Coord, GameState, PlayerId, Rank } from '../types/game';
 import { getMonster, monstersOfRank } from '../data/monsters';
 import { randomInt, shuffle } from './rng';
 import { GameError, otherPlayer } from './errors';
+import { sameCoord, traceRoute } from './movement';
 
 /** ランクindexごとの捕獲開始プレイヤー（ランクごとに交代） */
 export function captureStarter(state: GameState, rankIndex: number): PlayerId {
@@ -58,18 +59,36 @@ export function endReveal(state: GameState): GameState {
   };
 }
 
-/** 回答（answer は P1 視点の経路文字列）。timeout は回答なしの失敗 */
-export function submitAnswer(state: GameState, player: PlayerId, answer: string | null): GameState {
+/**
+ * 草むらに隠れた魔獣の移動経路（中央の公開マスから、固有の経路どおりに1マスずつ）。
+ * 捕獲フェーズでは「上＝前」（P1視点）で動く。盤の端はループする。
+ */
+export function captureRoute(state: GameState, defId: string): Coord[] {
+  const cap = state.capture;
+  if (!cap) throw new GameError('捕獲フェーズではありません');
+  const i = cap.candidates.indexOf(defId);
+  if (i < 0) throw new GameError('このランクの候補ではありません');
+  return traceRoute(state.config.captureSlots[i], getMonster(defId).path, 'P1', state.config.boardSize);
+}
+
+export function captureLanding(state: GameState, defId: string): Coord {
+  const r = captureRoute(state, defId);
+  return r[r.length - 1];
+}
+
+/** 回答（answer は着地点だと思う草むらのマス）。timeout は回答なしの失敗 */
+export function submitAnswer(state: GameState, player: PlayerId, answer: Coord | null): GameState {
   const cap = requireCapture(state);
   if (cap.stage !== 'answer' || !cap.target) throw new GameError('回答受付中ではありません');
   if (player !== cap.currentPlayer) throw new GameError('手番ではありません');
   if (cap.capturedBy[player]) throw new GameError('このランクは捕獲済みです');
 
   const target = cap.target;
-  const correct = answer !== null && answer === getMonster(target).path;
+  const landing = captureLanding(state, target);
+  const correct = answer !== null && sameCoord(answer, landing);
 
   if (correct) {
-    const result: CaptureResult = { kind: 'correct', player, defId: target };
+    const result: CaptureResult = { kind: 'correct', player, defId: target, landing };
     return {
       ...state,
       teams: { ...state.teams, [player]: [...state.teams[player], target] },
@@ -91,6 +110,7 @@ export function submitAnswer(state: GameState, player: PlayerId, answer: string 
     player,
     defId: target,
     answer: answer ?? undefined,
+    landing,
   };
   let next: CaptureState = { ...cap, stage: 'feedback', failuresOnTarget: failures, lastResult: result };
   let teams = state.teams;

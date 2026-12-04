@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { GameState, PlayerId } from '../types/game';
 import { applyAction, createInitialState, GameError } from '../engine/gameState';
 import { getMonster } from '../data/monsters';
+import { captureLanding, captureRoute } from '../engine/capture';
 
 const start = (seed = 42): GameState => applyAction(createInitialState(seed), { type: 'START_GAME' });
 const reveal = (s: GameState) => applyAction(s, { type: 'END_REVEAL' });
 const cur = (s: GameState): PlayerId => s.capture!.currentPlayer;
-const correctAnswer = (s: GameState) => getMonster(s.capture!.target!).path;
+const correctAnswer = (s: GameState) => captureLanding(s, s.capture!.target!);
 const wrongAnswer = (s: GameState) => {
-  const r = s.capture!.rank;
-  const right = correctAnswer(s);
-  return ['U', 'D', 'L', 'R'].map((d) => d.repeat(r)).find((p) => p !== right)!;
+  const c = correctAnswer(s);
+  return { x: (c.x + 1) % 9, y: c.y };
 };
 const ack = (s: GameState) => applyAction(s, { type: 'ACK_CAPTURE_RESULT' });
 
@@ -23,6 +23,28 @@ describe('記憶・捕獲フェーズ', () => {
     const r = reveal(s);
     expect(r.capture!.stage).toBe('answer');
     expect(r.capture!.candidates).toContain(r.capture!.target);
+  });
+
+  it('隠れた魔獣は中央の公開マスから固有経路どおりに移動する（P1視点・ループあり）', () => {
+    const s = reveal(start());
+    for (const id of s.capture!.candidates) {
+      const slot = s.config.captureSlots[s.capture!.candidates.indexOf(id)];
+      const route = captureRoute(s, id);
+      expect(route).toHaveLength(getMonster(id).rank);
+      const dir = getMonster(id).path[0];
+      const v = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0] }[dir as 'U' | 'D' | 'L' | 'R'];
+      expect(route[0]).toEqual({ x: slot.x + v[0], y: slot.y + v[1] });
+    }
+    // ランク5：前5 は中央から上端を越えて下側へループする
+    let r5 = start();
+    for (let i = 0; i < 4; i++) {
+      r5 = reveal(r5);
+      r5 = ack(applyAction(r5, { type: 'SUBMIT_ANSWER', player: cur(r5), answer: correctAnswer(r5) }));
+      r5 = ack(applyAction(r5, { type: 'SUBMIT_ANSWER', player: cur(r5), answer: correctAnswer(r5) }));
+    }
+    expect(r5.capture!.rank).toBe(5);
+    const slot = r5.config.captureSlots[r5.capture!.candidates.indexOf('R5_01')];
+    expect(captureLanding(r5, 'R5_01')).toEqual({ x: slot.x, y: (slot.y - 5 + 9) % 9 });
   });
 
   it('捕獲成功：正解したプレイヤーのチームに加入し、相手に別の対象を提示', () => {
@@ -64,12 +86,12 @@ describe('記憶・捕獲フェーズ', () => {
     let s = reveal(start());
     const p = cur(s);
     const other: PlayerId = p === 'P1' ? 'P2' : 'P1';
-    expect(() => applyAction(s, { type: 'SUBMIT_ANSWER', player: other, answer: 'U' })).toThrow(GameError);
+    expect(() => applyAction(s, { type: 'SUBMIT_ANSWER', player: other, answer: { x: 0, y: 0 } })).toThrow(GameError);
     s = ack(applyAction(s, { type: 'SUBMIT_ANSWER', player: p, answer: correctAnswer(s) }));
     // p は捕獲済み：相手が失敗しても p に手番は戻らない（各ランク1体まで）
     s = ack(applyAction(s, { type: 'SUBMIT_ANSWER', player: other, answer: wrongAnswer(s) }));
     expect(cur(s)).toBe(other);
-    expect(() => applyAction(s, { type: 'SUBMIT_ANSWER', player: p, answer: 'U' })).toThrow(GameError);
+    expect(() => applyAction(s, { type: 'SUBMIT_ANSWER', player: p, answer: { x: 0, y: 0 } })).toThrow(GameError);
   });
 
   it('同じ対象への失敗が3回で、未捕獲プレイヤーへ残り候補からランダム付与', () => {

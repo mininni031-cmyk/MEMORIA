@@ -49,4 +49,12 @@ export const UI_TIMING = {
   moveStepMs: 180,
   /** 不正解時の正解経路アニメーション 1マスあたり(ms) */
   answerStepMs: 400,
+  /** 記憶の後、魔獣が草むらに隠れて駆け回る演出の長さ(ms)。回答時間はこの後から数える */
+  hideAnimMs: 1600,
+};
+
+/** UI上の表示オプション（ゲームルールではない） */
+export const UI_OPTIONS = {
+  /** 出題中、その魔獣が出発したマスを示す（false にすると出発位置も記憶が必要になり難しくなる） */
+  showTargetStart: true,
 };

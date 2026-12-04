@@ -1,5 +1,6 @@
 import { Flag } from './components/Flag';
 import { TitleScreen } from './components/TitleScreen';
+import { ScaledViewport } from './components/ScaledViewport';
 import { useEffect } from 'react';
 import { useGame } from './hooks/useGame';
 import { CapturePhase } from './components/CapturePhase';
@@ -77,8 +78,10 @@ export default function App() {
       // クリック後にボタンへフォーカスが残ると Enter キーで二重に押されるため外す
       onMouseUp={(e) => (e.target as HTMLElement).closest('button')?.blur()}
     >
-      {content}
-      <ErrorToast message={error} onClose={clearError} />
+      <ScaledViewport>
+        {content}
+        <ErrorToast message={error} onClose={clearError} />
+      </ScaledViewport>
     </div>
   );
 }

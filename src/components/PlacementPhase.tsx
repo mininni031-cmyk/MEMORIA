@@ -116,7 +116,7 @@ export function PlacementPhase({ state, dispatch }: Props) {
   const placedCount = items.filter((it) => placedPos(it)).length;
 
   const palette = (
-    <section className={`roster roster--${player.toLowerCase()}`}>
+    <section className={`roster roster--palette roster--${player.toLowerCase()}`}>
       <h3 className="roster__title">
         <Crest player={player} size={20} />
         配置する駒
@@ -189,7 +189,7 @@ export function PlacementPhase({ state, dispatch }: Props) {
               <p className="hint">0＝旗、1〜5＝ランクで駒を選択</p>
             </Tablet>
           )}
-          {reveal && rosterOf('P2')}
+          {reveal ? rosterOf('P2') : rosterOf(player === 'P1' ? 'P2' : 'P1')}
         </>
       }
     >

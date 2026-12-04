@@ -2,7 +2,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body {
-  min-width: 1100px;
+  overflow: hidden;
   background: var(--night);
   color: var(--text);
   font: 500 var(--fs-md)/1.6 var(--font-body);
@@ -28,20 +28,23 @@ button { font: inherit; color: inherit; }
 img { display: block; }
 :focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 3px; }
 
-.app { min-height: 100vh; }
+.app { height: 100vh; }
+
+/* ---------- 固定比率の画面（1600×900 を縮尺して中央に置く） ---------- */
+.viewport { position: fixed; inset: 0; overflow: hidden; }
+.viewport__screen { position: absolute; left: 50%; top: 50%; transform-origin: center center; overflow: hidden; }
 
 /* ---------- 舞台：HUD ＋ 左陣営 / 盤 / 右陣営 ---------- */
 .stage {
-  height: 100vh;
-  min-height: 640px;
+  height: 100%;
   display: grid;
   grid-template-rows: var(--hud-h) minmax(0, 1fr);
   gap: 12px;
-  padding: 10px 20px 14px;
+  padding: 10px var(--stage-pad-x) 14px;
 }
 .stage__body {
   display: grid;
-  grid-template-columns: minmax(var(--side-left-w), 1fr) auto minmax(var(--side-right-w), 1fr);
+  grid-template-columns: var(--side-left-w) var(--board-size) var(--side-right-w);
   gap: var(--stage-gap);
   min-height: 0;
 }
@@ -54,8 +57,9 @@ img { display: block; }
   scrollbar-width: none;
 }
 .stage__side::-webkit-scrollbar { display: none; }
-.stage__side--left { justify-self: end; width: var(--side-left-w); }
-.stage__side--right { justify-self: start; width: var(--side-right-w); }
+.stage__side--left, .stage__side--right { padding: 4px; }
+/* 陣営パネルは盤面と同じ高さまで伸ばす */
+.stage__side > .roster:last-child { flex: 1; }
 .stage__center {
   display: flex;
   align-items: flex-start;
@@ -111,7 +115,7 @@ img { display: block; }
 
 /* ---------- 端末受け渡しの幕 ---------- */
 .curtain {
-  min-height: 100vh;
+  height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -131,7 +135,7 @@ img { display: block; }
 /* ---------- タイトル ---------- */
 .title {
   position: relative;
-  min-height: 100vh;
+  height: 100%;
   display: grid;
   grid-template-rows: 1fr auto;
   overflow: hidden;

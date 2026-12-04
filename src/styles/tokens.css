@@ -78,11 +78,11 @@
   --radius-sm: 3px;
   --radius-md: 5px;
 
-  /* レイアウト（PC） */
+  /* レイアウト（1600×900 の固定画面。ウィンドウに合わせて全体を拡大縮小） */
   --hud-h: 86px;
-  --side-left-w: 292px;
-  --side-right-w: 304px;
-  --stage-gap: 18px;
-  /* 盤面：画面の高さいっぱいまで拡大（左右の陣営と余白を差し引く） */
-  --board-size: max(520px, min(calc(100vh - var(--hud-h) - 44px), calc(100vw - var(--side-left-w) - var(--side-right-w) - 2 * var(--stage-gap) - 40px), 1060px));
+  --stage-pad-x: 20px;
+  --stage-gap: 20px;
+  --board-size: 778px;
+  --side-left-w: 371px;
+  --side-right-w: 371px;
 }
