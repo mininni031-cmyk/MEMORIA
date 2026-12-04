@@ -52,12 +52,12 @@ export type CaptureResultKind = 'correct' | 'wrong' | 'timeout';
 export interface CaptureResult {
   kind: CaptureResultKind;
   player: PlayerId;
-  /** 回答対象のモンスター */
-  defId: string;
+  /** プレイヤーが狙った魔獣（時間切れで未選択なら null） */
+  defId: string | null;
   /** タップしたマス（wrong のみ） */
   answer?: Coord;
-  /** 対象モンスターの正しい着地点 */
-  landing: Coord;
+  /** 狙った魔獣の正しい着地点（未選択なら null） */
+  landing: Coord | null;
   /** 失敗上限到達による自動付与（発生時のみ） */
   grants?: { player: PlayerId; defId: string }[];
 }
@@ -68,13 +68,12 @@ export interface CaptureState {
   candidates: string[];
   /** まだ誰にも取られていない候補 */
   remaining: string[];
-  /** 現在提示中の伏せモンスター */
-  target: string | null;
   stage: 'reveal' | 'answer' | 'feedback' | 'done';
   currentPlayer: PlayerId;
   starter: PlayerId;
   capturedBy: Record<PlayerId, string | null>;
-  failuresOnTarget: number;
+  /** 魔獣ごとの捕獲失敗回数（同じ魔獣への失敗が上限に達すると自動付与） */
+  failures: Record<string, number>;
   lastResult: CaptureResult | null;
 }
 
@@ -156,8 +155,8 @@ export interface GameState {
 export type Action =
   | { type: 'START_GAME' }
   | { type: 'END_REVEAL' }
-  | { type: 'SUBMIT_ANSWER'; player: PlayerId; answer: Coord } // 着地点だと思う草むらのマス
-  | { type: 'CAPTURE_TIMEOUT'; player: PlayerId }
+  | { type: 'SUBMIT_ANSWER'; player: PlayerId; defId: string; answer: Coord } // 狙う魔獣と、着地点だと思う草むらのマス
+  | { type: 'CAPTURE_TIMEOUT'; player: PlayerId; defId?: string | null }
   | { type: 'ACK_CAPTURE_RESULT' }
   | { type: 'BEGIN_PLACEMENT' }
   | { type: 'START_PLACING'; player: PlayerId }

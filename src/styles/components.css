@@ -549,3 +549,31 @@
 .quarry__q { margin: 2px 0 4px; display: flex; flex-direction: column; line-height: 1.3; }
 .quarry__q strong { font: 800 24px var(--font-display); letter-spacing: 0.08em; color: #2a1d0e; }
 .quarry__q span { font-weight: 800; color: var(--ink-soft); }
+
+/* 欲しい魔獣の選択（盤中央2×2と同じ並び） */
+.pick-grid { display: grid; gap: 8px; width: 100%; margin-top: 6px; }
+.pick {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 6px 7px;
+  border: 0;
+  cursor: pointer;
+  color: var(--ink);
+  background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.75), rgba(210, 173, 98, 0.25) 75%);
+  box-shadow: inset 0 0 0 1px rgba(59, 42, 18, 0.45);
+}
+.pick:hover:not(:disabled) { box-shadow: inset 0 0 0 2px var(--bronze); }
+.pick.is-chosen { background: radial-gradient(circle at 50% 35%, #fff6d6, rgba(244, 220, 156, 0.7) 75%); box-shadow: inset 0 0 0 3px #b98cff, 0 0 14px rgba(185, 140, 255, 0.55); }
+.pick:disabled { cursor: not-allowed; }
+.pick.is-taken { opacity: 0.55; filter: grayscale(0.6); }
+.pick__img { width: 72px; height: 72px; display: grid; place-items: center; }
+.pick__img img { width: 100%; height: 100%; object-fit: contain; }
+.pick__name { font: 800 14px var(--font-display); }
+.pick__tag { font-size: 12px; font-weight: 800; color: #fff; padding: 0 6px; background: #5d4b35; }
+.pick.is-taken--p1 .pick__tag { background: var(--p1); }
+.pick.is-taken--p2 .pick__tag { background: var(--p2); }
+.pick__fails { font-size: 12px; font-weight: 800; color: #9b1f17; }
+.pick .key { position: absolute; top: 5px; left: 6px; color: var(--ink-soft); }
