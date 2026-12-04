@@ -2,7 +2,7 @@
 // ビルド: npm run build → dist/ を公開
 {
   
-  "name": "memoria",
+  "name": "memoria-game",
   "compatibility_date": "2025-09-01",
   "assets": {
     "directory": "./dist",
