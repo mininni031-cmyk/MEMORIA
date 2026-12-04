@@ -1,0 +1,78 @@
+/* ============================================================
+   デザイントークン（UI担当はこのファイルを中心に差し替える）
+   色・余白・フォント・角丸はすべてCSS変数で管理
+   ============================================================ */
+:root {
+  /* プレイヤー色 */
+  --p1: #2f6fdf;
+  --p1-soft: #d6e4ff;
+  --p2: #d9393e;
+  --p2-soft: #ffd9da;
+  --neutral: #6b6f7a;
+
+  /* 盤面 */
+  --board-light: #e9e4d8;
+  --board-dark: #d8d1c1;
+  --board-line: #b9b09c;
+  --board-zone: #fff3b0;
+  --board-slot: #efe2ff;
+  --route: rgba(255, 140, 0, 0.35);
+  --landing-ok: rgba(40, 180, 90, 0.55);
+  --landing-bad: rgba(220, 40, 40, 0.45);
+  --last-move: rgba(120, 90, 255, 0.25);
+
+  /* 移動カード */
+  --card-bg: #fff8e6; /* クリーム */
+  --card-grid: #d6c9a8;
+  --card-start: #7a3ec8; /* 紫 */
+  --card-arrow: #f28c1b; /* オレンジ */
+
+  /* 旗 */
+  --flag-pole: #4a4a4a;
+
+  /* UI */
+  --bg: #f6f4ef;
+  --surface: #ffffff;
+  --text: #22252b;
+  --muted: #6b6f7a;
+  --accent: #7a3ec8;
+  --ok: #1c9a52;
+  --ng: #c62828;
+
+  /* フォント */
+  --font-body: system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif;
+  --font-display: 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif;
+  --fs-sm: 0.8rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.25rem;
+  --fs-xl: 2rem;
+
+  /* 余白 */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+
+  /* 角丸 */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 14px;
+
+  /* レイアウト（PC向け：盤の左右にサイドパネル） */
+  --side-left-w: 300px;
+  --side-right-w: 340px;
+  /* 盤面サイズ：画面の高さに合わせて最大化（左右パネル分を差し引く） */
+  --board-size: clamp(440px, min(calc(100vh - 120px), calc(100vw - var(--side-left-w) - var(--side-right-w) - 80px)), 860px);
+}
+:root {
+  --p1: #275e8b; --p1-soft: #deedf3; --p2: #a63f38; --p2-soft: #f9e4d9;
+  --bg: #f3efe4; --surface: #fffcf3; --text: #263c35; --muted: #5c665b;
+  --accent: #255747; --gold: #a3834d; --edge: #d6c8a9; --ok: #24673d;
+  --board-light: rgb(255 245 219 / 51%); --board-dark: rgb(211 191 147 / 48%);
+  --board-line: #9d8d6c85; --board-zone: #ffdb81c9; --board-slot: #efe5f5;
+  --radius-sm: 4px; --radius-md: 7px; --radius-lg: 12px;
+  --font-display: Georgia, 'Yu Mincho', 'Hiragino Mincho ProN', serif;
+  --side-left-w: clamp(202px, 19vw, 300px); --side-right-w: clamp(252px, 23vw, 340px);
+  --board-size: clamp(440px, min(calc(100vh - 164px), calc(100vw - var(--side-left-w) - var(--side-right-w) - 82px)), 860px);
+}

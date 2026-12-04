@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 64">
+ <g stroke="#a97d40" stroke-width="2" fill="none">
+  <path d="M26 3 48 30 26 59 4 30Z"/><path d="M26 11 42 31 26 50 10 31Z"/>
+ </g>
+ <path fill="#305953" d="m26 15 11 15-11-6-11 6Zm0 13 12 7-12 12-12-12Z"/>
+ <text x="59" y="45" font-family="Georgia,serif" font-weight="bold" font-size="39" letter-spacing="2" fill="#243f39">MEMORIA</text>
+</svg>
