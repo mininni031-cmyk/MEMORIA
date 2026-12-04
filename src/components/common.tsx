@@ -149,6 +149,8 @@ export interface RosterEntry {
   defId: string;
   stunned?: boolean;
   note?: string;
+  /** info＝状態の説明（背負い等）、bad＝動けない等の注意 */
+  noteTone?: 'info' | 'bad';
   selected?: boolean;
   onClick?: () => void;
   keyHint?: string;
@@ -195,7 +197,7 @@ export function Roster({ player, entries, title, empty = '未捕獲' }: { player
                 <span className="unit__meta">
                   <strong>{def.name}</strong>
                   <small>{describePattern(def.path)}</small>
-                  {e.note && <em className="unit__note">{e.note}</em>}
+                  {e.note && <em className={`unit__note ${e.noteTone === 'info' ? 'is-info' : ''}`}>{e.note}</em>}
                 </span>
                 {e.keyHint && <span className="key">{e.keyHint}</span>}
               </Tag>

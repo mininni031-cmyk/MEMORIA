@@ -6,18 +6,24 @@ export type BlockReason =
   | 'notYourPiece'
   | 'stunned'
   | 'pathBlocked' // 経路途中に駒・旗
-  | 'ownMonster' // 着地点に味方
+  | 'ownMonster' // 着地点に味方（背負えない）
   | 'ownFlag' // 着地点に自分の旗
-  | 'flagProtected'; // 初手の旗取り制限
+  | 'flagProtected' // 初手の旗取り制限
+  | 'dismountSwap'; // 降りるときは敵と入れ替われない
 
 export type CellOccupant =
   | { kind: 'empty' }
-  | { kind: 'monster'; piece: MonsterPiece }
+  | { kind: 'monster'; piece: MonsterPiece; rider: MonsterPiece | null }
   | { kind: 'flag'; owner: PlayerId };
 
+/** マスの占有状況。背負われた魔獣は下の魔獣（piece）と一緒に rider として返す */
 export function occupantAt(battle: BattleState, pos: Coord): CellOccupant {
-  const piece = battle.pieces.find((p) => sameCoord(p.pos, pos));
-  if (piece) return { kind: 'monster', piece };
+  const here = battle.pieces.filter((p) => sameCoord(p.pos, pos));
+  if (here.length > 0) {
+    const base = here.find((p) => !p.ridingOn) ?? here[0];
+    const rider = here.find((p) => p.uid !== base.uid) ?? null;
+    return { kind: 'monster', piece: base, rider };
+  }
   for (const owner of ['P1', 'P2'] as PlayerId[]) {
     if (sameCoord(battle.flags[owner], pos)) return { kind: 'flag', owner };
   }
@@ -36,8 +42,14 @@ export interface MoveEvaluation {
   /** 経路上で最初に衝突したマス（pathBlocked 時） */
   blockedAt?: Coord;
   outcome?: MoveOutcome;
-  /** swap の相手 */
+  /** swap の相手（2体重なっていれば下の魔獣） */
   swapWith?: MonsterPiece;
+  /** carry で背負う味方 */
+  carryTarget?: MonsterPiece;
+  /** 背負われていた魔獣が降りる移動か */
+  dismount?: boolean;
+  /** 一緒に運ばれる上の魔獣 */
+  rider?: MonsterPiece;
 }
 
 /** 選択したモンスターの移動を評価する（プレビュー・合法判定の両方で使用） */
@@ -52,29 +64,40 @@ export function evaluateMove(
 
   const def = getMonster(piece.defId);
   const route = traceRoute(piece.pos, def.path, piece.owner, config.boardSize);
+  const dismount = !!piece.ridingOn;
+  const rider = piece.carrying ? battle.pieces.find((p) => p.uid === piece.carrying) : undefined;
+  const base = { route, dismount, rider };
 
-  if (piece.stunTurns > 0) return { legal: false, reason: 'stunned', route };
+  if (piece.stunTurns > 0) return { ...base, legal: false, reason: 'stunned' };
 
-  // 経路途中：駒・旗があれば通過不可（飛び越え禁止）
+  // 経路途中：駒・旗があれば通過不可（飛び越え禁止）。出発マス（自分・背負い相手）は除く
   for (let i = 0; i < route.length - 1; i++) {
     const cell = route[i];
-    if (sameCoord(cell, piece.pos)) continue; // 自分の移動元（理論上ループで戻る場合のみ）
+    if (sameCoord(cell, piece.pos)) continue;
     const occ = occupantAt(battle, cell);
-    if (occ.kind !== 'empty') return { legal: false, reason: 'pathBlocked', route, blockedAt: cell };
+    if (occ.kind !== 'empty') return { ...base, legal: false, reason: 'pathBlocked', blockedAt: cell };
   }
 
   const landing = route[route.length - 1];
+  if (sameCoord(landing, piece.pos)) return { ...base, legal: true, outcome: 'move' };
   const occ = occupantAt(battle, landing);
-  if (occ.kind === 'empty') return { legal: true, route, outcome: 'move' };
+  if (occ.kind === 'empty') return { ...base, legal: true, outcome: 'move' };
+
   if (occ.kind === 'monster') {
-    if (occ.piece.uid === piece.uid) return { legal: true, route, outcome: 'move' };
-    if (occ.piece.owner === player) return { legal: false, reason: 'ownMonster', route, blockedAt: landing };
-    return { legal: true, route, outcome: 'swap', swapWith: occ.piece };
+    if (occ.piece.owner === player) {
+      // 味方：背負いルールが有効で、自分が誰も背負っておらず、相手が1体だけなら背負う
+      const canCarry = config.allowCarry && !piece.carrying && !occ.rider && !occ.piece.carrying;
+      if (canCarry) return { ...base, legal: true, outcome: 'carry', carryTarget: occ.piece };
+      return { ...base, legal: false, reason: 'ownMonster', blockedAt: landing };
+    }
+    if (dismount) return { ...base, legal: false, reason: 'dismountSwap', blockedAt: landing };
+    return { ...base, legal: true, outcome: 'swap', swapWith: occ.piece };
   }
+
   // 旗
-  if (occ.owner === player) return { legal: false, reason: 'ownFlag', route, blockedAt: landing };
-  if (isFlagProtected(battle, config)) return { legal: false, reason: 'flagProtected', route, blockedAt: landing };
-  return { legal: true, route, outcome: 'win' };
+  if (occ.owner === player) return { ...base, legal: false, reason: 'ownFlag', blockedAt: landing };
+  if (isFlagProtected(battle, config)) return { ...base, legal: false, reason: 'flagProtected', blockedAt: landing };
+  return { ...base, legal: true, outcome: 'win' };
 }
 
 export function legalMoves(battle: BattleState, player: PlayerId, config: GameConfig): string[] {
@@ -91,7 +114,8 @@ export const BLOCK_REASON_TEXT: Record<BlockReason, string> = {
   notYourPiece: '自分のモンスターではありません',
   stunned: '位置交換されたため、このターンは動けません',
   pathBlocked: '経路の途中に駒または旗があります',
-  ownMonster: '着地点に味方モンスターがいます',
+  ownMonster: '着地点に味方がいます（背負えるのは1体まで）',
   ownFlag: '着地点に自分の旗があります',
   flagProtected: '両者の最初の手番が終わるまで旗は取れません',
+  dismountSwap: '降りるときは敵と入れ替われません',
 };

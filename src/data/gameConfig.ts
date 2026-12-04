@@ -29,6 +29,8 @@ export const GAME_CONFIG: GameConfig = {
   placementRows: { P1: [7, 8], P2: [0, 1] },
   /** 位置交換された敵モンスターの行動制限（自軍ターン数） */
   swapStunTurns: 1,
+  /** 背負いルール：味方に着地すると背負い、背負ったまま移動できる。背負われた側は自分の経路で降りる */
+  allowCarry: true,
   /** 初手の旗取り制限 */
   firstTurnFlagProtection: true,
   /** 引き分けまでの最大手数 */

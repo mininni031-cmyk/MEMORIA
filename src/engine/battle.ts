@@ -65,15 +65,36 @@ export function applyMove(state: GameState, player: PlayerId, uid: string): Game
   const landing = ev.route[ev.route.length - 1];
   const lastMove: LastMove = { player, uid, from, route: ev.route, outcome: ev.outcome };
 
-  let pieces = battle.pieces.map((p) => (p.uid === uid ? { ...p, pos: landing } : p));
+  // 一緒に動く魔獣：背負っていれば上の魔獣も同じマスへ
+  const moving = new Set([uid]);
+  if (ev.rider) {
+    moving.add(ev.rider.uid);
+    lastMove.riderUid = ev.rider.uid;
+  }
+
+  let pieces = battle.pieces.map((p) => (moving.has(p.uid) ? { ...p, pos: landing } : p));
+
+  // 降りる：背負っていた魔獣との関係を解く
+  if (ev.dismount) {
+    const carrierUid = mover.ridingOn!;
+    pieces = pieces.map((p) =>
+      p.uid === uid ? { ...p, ridingOn: null } : p.uid === carrierUid ? { ...p, carrying: null } : p,
+    );
+    lastMove.dismount = true;
+  }
+
+  if (ev.outcome === 'carry' && ev.carryTarget) {
+    const t = ev.carryTarget.uid;
+    pieces = pieces.map((p) => (p.uid === uid ? { ...p, carrying: t } : p.uid === t ? { ...p, ridingOn: uid } : p));
+    lastMove.carriedUid = t;
+  }
 
   if (ev.outcome === 'swap' && ev.swapWith) {
-    const enemyUid = ev.swapWith.uid;
-    // 位置交換：敵は移動元へ。所有者・移動経路は不変。次の自軍ターンのみ行動不可
-    pieces = pieces.map((p) =>
-      p.uid === enemyUid ? { ...p, pos: from, stunTurns: state.config.swapStunTurns } : p,
-    );
-    lastMove.swappedUid = enemyUid;
+    // 位置交換：敵（背負っていれば2体とも）は移動元へ。所有者・移動経路は不変。次の自軍ターンのみ行動不可
+    const enemy = ev.swapWith;
+    const group = new Set([enemy.uid, ...(enemy.carrying ? [enemy.carrying] : [])]);
+    pieces = pieces.map((p) => (group.has(p.uid) ? { ...p, pos: from, stunTurns: state.config.swapStunTurns } : p));
+    lastMove.swappedUid = enemy.uid;
   }
 
   if (ev.outcome === 'win') {

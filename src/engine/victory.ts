@@ -6,7 +6,7 @@ import { otherPlayer } from './errors';
 /** 同一局面判定用のキー（駒位置・行動制限・旗・手番） */
 export function positionKey(battle: BattleState): string {
   const pieces = battle.pieces
-    .map((p) => `${p.uid}@${coordKey(p.pos)}${p.stunTurns > 0 ? `s${p.stunTurns}` : ''}`)
+    .map((p) => `${p.uid}@${coordKey(p.pos)}${p.stunTurns > 0 ? `s${p.stunTurns}` : ''}${p.ridingOn ? `r${p.ridingOn}` : ''}`)
     .sort()
     .join('|');
   return `${pieces}#F${coordKey(battle.flags.P1)}/${coordKey(battle.flags.P2)}#${battle.current}`;

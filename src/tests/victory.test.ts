@@ -89,6 +89,7 @@ describe('引き分け判定', () => {
       ],
       flags: { P1: { x: 2, y: 4 }, P2: { x: 6, y: 4 } },
       current: 'P2',
+      config: { allowCarry: false },
     });
     // P2 が R1_03 を (4,0) へ → P2 の全駒は着地点が味方／自分の旗、P1 も自分の旗で手詰まり
     const end = applyAction(fullyStuck, { type: 'MOVE', player: 'P2', uid: 'P2:R1_03' });

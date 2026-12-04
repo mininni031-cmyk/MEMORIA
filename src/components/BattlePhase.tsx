@@ -25,6 +25,10 @@ interface Anim {
   route: Coord[];
   step: number; // -1 = 移動元
   swapUid?: string;
+  /** 一緒に動く上の魔獣（背負っている場合） */
+  riderUid?: string;
+  /** 交換される敵が背負っている魔獣 */
+  swapRiderUid?: string;
   from: Coord;
 }
 
@@ -64,8 +68,8 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
 
   const piecePos = (p: MonsterPiece): Coord => {
     if (!anim) return p.pos;
-    if (p.uid === anim.uid) return anim.step < 0 ? p.pos : anim.route[anim.step];
-    if (p.uid === anim.swapUid && anim.step >= anim.route.length - 1) return anim.from;
+    if (p.uid === anim.uid || p.uid === anim.riderUid) return anim.step < 0 ? p.pos : anim.route[anim.step];
+    if ((p.uid === anim.swapUid || p.uid === anim.swapRiderUid) && anim.step >= anim.route.length - 1) return anim.from;
     return p.pos;
   };
 
@@ -76,10 +80,15 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
       if (sameCoord(b.flags[owner], here)) nodes.push(<Flag key={`f${owner}`} owner={owner} />);
     }
     // 移動中の駒は最前面に描く
-    const ps = b.pieces.filter((p) => sameCoord(piecePos(p), here)).sort((p, q) => Number(p.uid === anim?.uid) - Number(q.uid === anim?.uid));
+    // 背負われている魔獣は下の魔獣の上（後ろ）に小さく描く。移動中の駒は最前面
+    const ps = b.pieces
+      .filter((p) => sameCoord(piecePos(p), here))
+      .sort((p, q) => Number(!!p.ridingOn) - Number(!!q.ridingOn) || Number(p.uid === anim?.uid) - Number(q.uid === anim?.uid));
+    const stacked = ps.length > 1;
     for (const p of ps) {
+      const isRider = stacked && !!p.ridingOn && ps.some((q) => q.uid === p.ridingOn);
       nodes.push(
-        <div key={p.uid} className={`piece-wrap ${p.uid === anim?.uid ? 'is-moving' : ''}`}>
+        <div key={p.uid} className={`piece-wrap ${p.uid === anim?.uid ? 'is-moving' : ''} ${isRider ? 'is-rider' : ''} ${stacked && !isRider ? 'is-carrier' : ''}`}>
           <Monster defId={p.defId} owner={p.owner} showCard stunned={p.stunTurns > 0} selected={p.uid === selected} />
         </div>,
       );
@@ -109,8 +118,13 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
 
   const onCell = (x: number, y: number) => {
     if (readOnly || anim) return;
-    const p = b.pieces.find((q) => sameCoord(q.pos, { x, y }));
-    if (p && p.owner === b.current) setSelected(p.uid === selected ? null : p.uid);
+    // 2体重なっているマスはクリックするたびに 下の魔獣 → 上の魔獣 → 選択解除 と切り替える
+    const own = b.pieces
+      .filter((q) => sameCoord(q.pos, { x, y }) && q.owner === b.current)
+      .sort((p, q) => Number(!!p.ridingOn) - Number(!!q.ridingOn));
+    if (own.length === 0) return;
+    const i = own.findIndex((q) => q.uid === selected);
+    setSelected(i < 0 ? own[0].uid : i + 1 < own.length ? own[i + 1].uid : null);
   };
 
   const onHover = (cell: Coord | null) => {
@@ -122,7 +136,15 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
   const confirmMove = () => {
     if (!selected || !preview?.legal) return;
     const piece = b.pieces.find((p) => p.uid === selected)!;
-    setAnim({ uid: selected, route: preview.route, step: -1, swapUid: preview.swapWith?.uid, from: piece.pos });
+    setAnim({
+      uid: selected,
+      route: preview.route,
+      step: -1,
+      swapUid: preview.swapWith?.uid,
+      swapRiderUid: preview.swapWith?.carrying ?? undefined,
+      riderUid: preview.rider?.uid,
+      from: piece.pos,
+    });
   };
 
   // PC向けキーボード操作：1〜5=ランクで自駒を選択 / Enter=移動・パス / Esc=キャンセル
@@ -146,12 +168,17 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
   });
 
   const selPiece = previewUid ? b.pieces.find((p) => p.uid === previewUid) : null;
+  const name = (uid?: string | null) => (uid ? getMonster(b.pieces.find((p) => p.uid === uid)!.defId).name : '');
+  const prefix = preview?.dismount ? `「${name(selPiece?.ridingOn)}」から降りて、` : preview?.rider ? `「${preview.rider ? getMonster(preview.rider.defId).name : ''}」を背負ったまま、` : '';
   const outcomeText = preview?.legal
-    ? preview.outcome === 'swap'
-      ? `敵「${getMonster(preview.swapWith!.defId).name}」と位置交換（相手は次ターン行動不可）`
-      : preview.outcome === 'win'
-        ? '敵の旗を奪取して勝利'
-        : '空きマスへ移動'
+    ? prefix +
+      (preview.outcome === 'swap'
+        ? `敵「${getMonster(preview.swapWith!.defId).name}」と位置交換（相手は次ターン行動不可）`
+        : preview.outcome === 'win'
+          ? '敵の旗を奪取して勝利'
+          : preview.outcome === 'carry'
+            ? `味方「${getMonster(preview.carryTarget!.defId).name}」を背負う`
+            : '空きマスへ移動')
     : preview?.reason
       ? BLOCK_REASON_TEXT[preview.reason]
       : '';
@@ -165,7 +192,17 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
         return {
           defId: p.defId,
           stunned: p.stunTurns > 0,
-          note: p.stunTurns > 0 ? '封印中（次の手番は動けない）' : ev && !ev.legal ? '今は動けない' : undefined,
+          note:
+            p.stunTurns > 0
+              ? '封印中（次の手番は動けない）'
+              : ev && !ev.legal
+                ? '今は動けない'
+                : p.carrying
+                  ? `${name(p.carrying)}を背負っている`
+                  : p.ridingOn
+                    ? `${name(p.ridingOn)}に背負われている`
+                    : undefined,
+          noteTone: p.stunTurns > 0 || (ev && !ev.legal) ? ('bad' as const) : ('info' as const),
           dim: !!ev && !ev.legal,
           selected: selected === p.uid,
           onClick: active ? () => setSelected(p.uid === selected ? null : p.uid) : undefined,
@@ -238,7 +275,11 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
                   )}
                 </>
               ) : (
-                <p className="tablet__lead">自分の魔獣にマウスを乗せると足取りと着地点が見える。クリックで選択。</p>
+                <p className="tablet__lead">
+                  自分の魔獣にマウスを乗せると足取りと着地点が見える。クリックで選択。
+                  <br />
+                  味方の上に着地すると背負える。重なったマスはクリックで上下を切り替え。
+                </p>
               )}
               <p className="hint">1〜5＝ランクで選択 / Enter＝進軍 / Esc＝やめる</p>
             </Tablet>

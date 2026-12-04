@@ -34,6 +34,8 @@ export interface GameConfig {
   placementRows: Record<PlayerId, number[]>;
   /** 位置交換された敵が行動できない「自軍ターン数」。0で無効 */
   swapStunTurns: number;
+  /** 味方に着地するとその味方を背負える（背負ったまま移動、背負われた側は降りて移動） */
+  allowCarry: boolean;
   /** 両者が最初の手番を終えるまで敵の旗への着地を禁止 */
   firstTurnFlagProtection: boolean;
   /** バトルの最大手数（パス含む）。到達で引き分け */
@@ -101,9 +103,13 @@ export interface MonsterPiece {
   pos: Coord;
   /** 残り行動不能ターン（自軍ターン単位） */
   stunTurns: number;
+  /** 背負っている味方の uid（背負いルール） */
+  carrying?: string | null;
+  /** 自分を背負っている味方の uid（背負われている間は同じマスにいる） */
+  ridingOn?: string | null;
 }
 
-export type MoveOutcome = 'move' | 'swap' | 'win';
+export type MoveOutcome = 'move' | 'swap' | 'win' | 'carry';
 
 export interface LastMove {
   player: PlayerId;
@@ -112,6 +118,12 @@ export interface LastMove {
   route?: Coord[];
   outcome?: MoveOutcome;
   swappedUid?: string;
+  /** 一緒に動いた／交換された背負い相手 */
+  riderUid?: string;
+  /** 背負った味方（carry のとき） */
+  carriedUid?: string;
+  /** 背負われていた魔獣が降りた */
+  dismount?: boolean;
   pass?: boolean;
 }
 

@@ -29,7 +29,7 @@ describe('衝突判定', () => {
     expect(evaluateMove(withFlag.battle!, 'P1:R3_01', withFlag.config).reason).toBe('pathBlocked');
   });
 
-  it('着地点：空き=移動、味方=不可、自分の旗=不可', () => {
+  it('着地点：空き=移動、味方=不可（背負いルールなし）、自分の旗=不可', () => {
     const s = battleState({
       pieces: [
         { owner: 'P1', defId: 'R1_01', pos: { x: 2, y: 5 } },
@@ -38,6 +38,7 @@ describe('衝突判定', () => {
         { owner: 'P1', defId: 'R1_02', pos: { x: 5, y: 4 } }, // 下 → (5,5)=味方
       ],
       flags: { P1: { x: 6, y: 5 }, P2: { x: 0, y: 0 } },
+      config: { allowCarry: false },
     });
     expect(evaluateMove(s.battle!, 'P1:R1_01', s.config)).toMatchObject({ legal: true, outcome: 'move' });
     expect(evaluateMove(s.battle!, 'P1:R1_02', s.config).reason).toBe('ownMonster');
