@@ -9,9 +9,11 @@
 
 ---
 
+オンライン対戦の起動方法と公開構成は [オンライン対戦](docs/ONLINE.md) に記載しています。
+
 ## 1. 起動手順
 
-すぐに遊ぶには、ZIPを展開し、同梱の `dist-single/index.html` をChromeで開いてください。
+すぐに遊ぶには、ZIPを展開し、単体HTML版をビルドした後に `dist-single/index.html` をChromeで開いてください。
 
 開発に必要な環境：Node.js 18 以上（動作確認は Node 22）
 

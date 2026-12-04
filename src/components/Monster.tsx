@@ -32,7 +32,7 @@ export function Monster({
   variant = 'board',
   showName = false,
 }: MonsterProps) {
-  const def = getMonster(defId);
+
   const viewOwner: PlayerId = owner ?? 'P1';
   const ownerClass = owner ? `monster--${owner.toLowerCase()}` : 'monster--neutral';
   const cls = ['monster', `monster--${variant}`, ownerClass, selected && 'is-selected', stunned && 'is-stunned', faceDown && 'is-facedown']
@@ -47,6 +47,7 @@ export function Monster({
     );
   }
 
+  const def = getMonster(defId);
   const src = monsterImage(def);
   return (
     <div className={cls} data-monster-id={def.id} data-facing={viewOwner === 'P1' ? 'up' : 'down'} title={def.name}>

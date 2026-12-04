@@ -5,18 +5,18 @@ import { newSeed } from '../hooks/useGame';
 import { BattlePhase } from './BattlePhase';
 import { PlayerTag } from './common';
 
-export function ResultScreen({ state, dispatch }: { state: GameState; dispatch: (a: Action) => boolean }) {
+export function ResultScreen({ state, dispatch, canRematch=true }: { canRematch?:boolean; state: GameState; dispatch: (a: Action) => boolean }) {
   const r = state.result!;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' && !e.repeat) {
+      if (canRematch && e.key === 'Enter' && !e.repeat) {
         e.preventDefault();
         dispatch({ type: 'REMATCH', seed: newSeed() });
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [dispatch]);
+  }, [dispatch,canRematch]);
   return (
     <div className="phase phase--result">
       <header className="phase__header result">
@@ -31,8 +31,8 @@ export function ResultScreen({ state, dispatch }: { state: GameState; dispatch: 
           {RESULT_REASON_TEXT[r.reason]}（{state.battle?.turnCount ?? 0}手）
           {r.winner && <>　敗者：<PlayerTag player={r.winner === 'P1' ? 'P2' : 'P1'} /></>}
         </p>
-        <button className="btn btn--primary btn--large" onClick={() => dispatch({ type: 'REMATCH', seed: newSeed() })}>
-          再戦する <kbd>Enter</kbd>
+        <button className="btn btn--primary btn--large" disabled={!canRematch} onClick={() => dispatch({ type: 'REMATCH', seed: newSeed() })}>
+          {canRematch?'再戦する':'相手の再戦を待っています'}
         </button>
       </header>
       {state.battle && <BattlePhase state={state} dispatch={dispatch} readOnly />}

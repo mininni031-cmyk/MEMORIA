@@ -4,7 +4,7 @@ export function Brand() {
   return <img className="brand" src={resolveAsset('assets/icons/memoria.svg')!} alt="MEMORIA" />;
 }
 
-export function TitleScreen({ reveal, answer, start }: { reveal: number; answer: number; start: () => void }) {
+export function TitleScreen({ reveal, answer, start, online }: { reveal: number; answer: number; start: () => void; online: () => void }) {
   const rules = [
     { title: '魔獣の経路を覚える', text: `4体の経路を${reveal}秒間記憶。${answer}秒以内に答えて、ランクごとに1体を仲間にします。`, image: 'monsters/R1_02' },
     { title: '自陣に駒を並べる', text: '相手に見えないように、自陣の2列へ旗1本と仲間の魔獣5体を配置します。', image: 'flags/blue_flag' },
@@ -16,8 +16,8 @@ export function TitleScreen({ reveal, answer, start }: { reveal: number; answer:
         <h1><Brand /></h1>
         <h2>記憶で戦う、<br />魔獣の旗取り合戦。</h2>
         <p>古代遺跡を舞台に、魔獣の足取りを記憶して<br />相手の旗を目指す、ふたりの対戦ボードゲーム。</p>
-        <button className="btn btn--primary btn--large" onClick={start}>ゲーム開始 <kbd>Enter</kbd></button>
-        <small>2人対戦　／　同じPCで交互にプレイ</small>
+        <div className="play-modes"><button className="btn btn--primary btn--large" onClick={online}>オンライン対戦</button><button className="btn" onClick={start}>同じPCで対戦 <kbd>Enter</kbd></button></div>
+        <small>2人対戦　／　招待リンクで友達とプレイ</small>
       </div>
     </section>
     <h2 className="section-title">遊び方</h2>

@@ -10,6 +10,8 @@ import { MovementCard } from './MovementCard';
 import { PlayerTag, TeamPanel, TimerBar, useCountdown } from './common';
 
 interface Props {
+  online?: boolean;
+  deadline?: number|null;
   state: GameState;
   dispatch: (a: Action) => boolean;
 }
@@ -21,10 +23,14 @@ const DIR_BUTTONS: { dir: Dir; label: string; arrow: string }[] = [
   { dir: 'D', label: '後', arrow: '↓' },
 ];
 
-export function CapturePhase({ state, dispatch }: Props) {
+export function CapturePhase({ state, dispatch, online=false, deadline }: Props) {
   const cap = state.capture!;
   const cfg = state.config;
-  const [revealStarted, setRevealStarted] = useState(false);
+  const [localReveal, setRevealStarted] = useState(false);
+  const revealStarted=online || localReveal;
+  const [now,setNow]=useState(Date.now);
+  useEffect(()=>{if(!online || !deadline)return;setNow(Date.now());const t=setInterval(()=>setNow(Date.now()),100);return()=>clearInterval(t);},[online,deadline]);
+  const left=deadline ? Math.max(0,(deadline-now)/1000) : 0;
   const [input, setInput] = useState('');
   const [animStep, setAnimStep] = useState(0);
 
@@ -34,10 +40,10 @@ export function CapturePhase({ state, dispatch }: Props) {
   const attemptKey = `${cap.rank}-${cap.target}-${cap.currentPlayer}-${cap.failuresOnTarget}-${cap.stage}`;
   useEffect(() => setInput(''), [attemptKey]);
 
-  const revealLeft = useCountdown(cfg.revealSeconds, cap.stage === 'reveal' && revealStarted, () =>
+  const revealLeft = useCountdown(cfg.revealSeconds, !online && cap.stage === 'reveal' && revealStarted, () =>
     dispatch({ type: 'END_REVEAL' }),
   cap.rank);
-  const answerLeft = useCountdown(cfg.answerSeconds, cap.stage === 'answer', () =>
+  const answerLeft = useCountdown(cfg.answerSeconds, !online && cap.stage === 'answer', () =>
     dispatch({ type: 'CAPTURE_TIMEOUT', player: cap.currentPlayer }),
   attemptKey);
 
@@ -161,7 +167,7 @@ export function CapturePhase({ state, dispatch }: Props) {
             {cap.stage === 'reveal' && revealStarted && (
               <>
                 <p>覚えてください！</p>
-                <TimerBar left={revealLeft} total={cfg.revealSeconds} />
+                <TimerBar left={online?left:revealLeft} total={cfg.revealSeconds} />
               </>
             )}
 
@@ -171,7 +177,7 @@ export function CapturePhase({ state, dispatch }: Props) {
                   <PlayerTag player={cap.currentPlayer} /> の回答：光っている伏せモンスターの移動パターンは？
                   {cap.failuresOnTarget > 0 && <span className="muted">（この対象への失敗 {cap.failuresOnTarget}/{cfg.maxCaptureFailures}）</span>}
                 </p>
-                <TimerBar left={answerLeft} total={cfg.answerSeconds} />
+                <TimerBar left={online?left:answerLeft} total={cfg.answerSeconds} />
                 <p className="muted">キーボード：矢印キー／WASDで方向入力</p>
                 <div className="answer">
                   <div className="answer__preview">

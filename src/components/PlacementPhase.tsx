@@ -8,11 +8,13 @@ import { Monster } from './Monster';
 import { PlayerTag, TeamPanel } from './common';
 
 interface Props {
+  online?:boolean;
+  canAct?:boolean;
   state: GameState;
   dispatch: (a: Action) => boolean;
 }
 
-export function PlacementPhase({ state, dispatch }: Props) {
+export function PlacementPhase({ state, dispatch, online=false, canAct=true }: Props) {
   const pl = state.placement!;
   const cfg = state.config;
   const player = pl.current;
@@ -44,10 +46,10 @@ export function PlacementPhase({ state, dispatch }: Props) {
       <div className="phase phase--handoff">
         <div className="handoff">
           <div className="handoff-flag"><Flag owner={player} /></div>
-          <h2>端末の受け渡し</h2>
+          <h2>{online?'あなたの初期配置':'端末の受け渡し'}</h2>
           <p>
-            <PlayerTag player={player} /> に端末を渡してください。
-            {player === 'P2' && '（P1の配置は見えません）'}
+            <PlayerTag player={player} /> {online?' の駒を配置します。':' に端末を渡してください。'}
+            {!online && player === 'P2' && '（P1の配置は見えません）'}
           </p>
           <p className="muted">
             配置範囲：{player === 'P1' ? '下側' : '上側'}2列（18マス）。旗1本とモンスター5体を置きます。
@@ -125,8 +127,8 @@ export function PlacementPhase({ state, dispatch }: Props) {
           {reveal && <TeamPanel player="P2" team={state.teams.P2} />}
           <div className="panel">
             {reveal ? (
-              <button className="btn btn--primary btn--large" onClick={() => dispatch({ type: 'START_BATTLE' })}>
-                バトル開始 <kbd>Enter</kbd>
+              <button className="btn btn--primary btn--large" disabled={!canAct} onClick={() => dispatch({ type: 'START_BATTLE' })}>
+                {canAct?'バトル開始':'相手の開始を待っています'}
               </button>
             ) : (
               <>

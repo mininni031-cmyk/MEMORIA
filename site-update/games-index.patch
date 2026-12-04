@@ -1,0 +1,18 @@
+--- a/games/index.html
++++ b/games/index.html
+@@ -122,6 +122,15 @@
+           <div class="prose" style="grid-column:1/-1;margin-top:14px"><p>近未来のアリーナで、反射するディスクを投げ合う一人称視点の対戦ゲーム。壁やパネルに当ててからゴールに入れるほど、得点が高くなります（直接1点・1回反射2点・2回以上3点）。</p><ul><li>CPU対戦と、合言葉で部屋に入るオンライン1vs1</li><li>カーブショットと、跳ね返り先が見える軌道表示</li><li>PC（マウス・キーボード）とスマホに対応</li></ul></div>
+         </div>
+       </article>
++      <article class="game rv">
++        <a class="game__img" href="https://memoria.mininni-games.com/"><img src="/assets/img/memoria-play.webp" alt="MEMORIAの石盤で、青と赤の魔獣が相手の旗を狙う対戦画面" width="1280" height="720" loading="lazy" decoding="async"></a>
++        <div class="game__cap">
++          <span class="game__no">GAME 04</span>
++          <h3 class="game__title">MEMORIA</h3>
++          <p class="game__desc">魔獣の足取りを覚え、古代遺跡の石盤で相手の旗を目指す2人対戦ボードゲーム。招待リンクで友達とオンライン対戦できます。</p>
++          <a class="btn btn--solid" href="https://memoria.mininni-games.com/">PLAY <span class="arr">▶</span></a>
++        </div>
++      </article>
+     </div>
+     </div>
+   </section>
