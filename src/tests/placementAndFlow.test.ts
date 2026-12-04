@@ -17,7 +17,7 @@ function playToTeamComplete(seed: number): { state: GameState; actions: Action[]
     const c = s.capture!;
     if (c.stage === 'reveal') act({ type: 'END_REVEAL' });
     else if (c.stage === 'answer')
-      act({ type: 'SUBMIT_ANSWER', player: c.currentPlayer, defId: c.remaining[0], answer: captureLanding(s, c.remaining[0]) });
+      act({ type: 'SUBMIT_ANSWER', player: c.currentPlayer, answer: captureLanding(s, c.remaining[0]) });
     else act({ type: 'ACK_CAPTURE_RESULT' });
   }
   return { state: s, actions };

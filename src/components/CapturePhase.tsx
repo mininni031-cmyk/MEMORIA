@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Action, Coord, GameState } from '../types/game';
 import { getMonster } from '../data/monsters';
-import { UI_OPTIONS, UI_TIMING } from '../data/gameConfig';
+import { UI_TIMING } from '../data/gameConfig';
 import { describePattern } from '../engine/patterns';
 import { sameCoord } from '../engine/movement';
-import { captureRoute } from '../engine/capture';
+import { captureLanding, captureRoute } from '../engine/capture';
 import { Board } from './Board';
 import { Grass } from './Grass';
 import { Monster } from './Monster';
@@ -21,26 +21,21 @@ interface Props {
  * 記憶・捕獲フェーズ
  * 1. 中央4マスで魔獣と移動カードを公開（記憶）
  * 2. 盤全体が草むらになり、魔獣は隠れたまま自分の経路どおりに移動
- * 3. 「〇〇はどこ？」→ 着地点の草むらをタップ → 正解／不正解
+ * 3. 手番のプレイヤーは草むらを1つタップ。魔獣がいればその子が仲間に、空っぽなら外れ
  */
 export function CapturePhase({ state, dispatch }: Props) {
   const cap = state.capture!;
   const cfg = state.config;
-  const n = cfg.boardSize;
   const [revealStarted, setRevealStarted] = useState(false);
   const [hiding, setHiding] = useState(false);
   const [animStep, setAnimStep] = useState(0);
-  /** 手番プレイヤーが狙っている魔獣 */
-  const [chosen, setChosen] = useState<string | null>(null);
-  const chosenRef = useRef<string | null>(null);
-  chosenRef.current = chosen;
 
   // ランクが変わったら準備画面に戻す
   useEffect(() => setRevealStarted(false), [cap.rank, state.matchNumber]);
 
   // 公開が終わって回答に入った直後：草むらに隠れて駆け回る演出
   const firstAnswer =
-    cap.stage === 'answer' && cap.lastResult === null && Object.keys(cap.failures).length === 0 && !cap.capturedBy.P1 && !cap.capturedBy.P2;
+    cap.stage === 'answer' && cap.lastResult === null && cap.missCount === 0 && !cap.capturedBy.P1 && !cap.capturedBy.P2;
   useEffect(() => {
     if (!firstAnswer) return;
     setHiding(true);
@@ -48,59 +43,63 @@ export function CapturePhase({ state, dispatch }: Props) {
     return () => window.clearTimeout(t);
   }, [firstAnswer, cap.rank, state.matchNumber]);
 
-  const failSum = Object.values(cap.failures).reduce((a, b) => a + b, 0);
-  const attemptKey = `${cap.rank}-${cap.currentPlayer}-${failSum}-${cap.remaining.length}-${cap.stage}-${hiding}`;
-  useEffect(() => setChosen(null), [attemptKey]);
+  const attemptKey = `${cap.rank}-${cap.currentPlayer}-${cap.missCount}-${cap.remaining.length}-${cap.stage}-${hiding}`;
   const revealLeft = useCountdown(cfg.revealSeconds, cap.stage === 'reveal' && revealStarted, () => dispatch({ type: 'END_REVEAL' }), cap.rank);
   const answerLeft = useCountdown(
     cfg.answerSeconds,
     cap.stage === 'answer' && !hiding,
-    () => dispatch({ type: 'CAPTURE_TIMEOUT', player: cap.currentPlayer, defId: chosenRef.current }),
+    () => dispatch({ type: 'CAPTURE_TIMEOUT', player: cap.currentPlayer }),
     attemptKey,
   );
 
-  // 結果：正しい経路を1マスずつ盤上に描く
+  // 結果：捕まえた魔獣の経路を中央から1マスずつ描く
   const result = cap.stage === 'feedback' ? cap.lastResult : null;
-  const route = useMemo(() => (result?.defId ? captureRoute(state, result.defId) : []), [result, state]);
+  const caught = result?.kind === 'correct' ? result.defId : null;
+  const route = useMemo(() => (caught ? captureRoute(state, caught) : []), [caught, state]);
   useEffect(() => {
     if (!result) return;
     setAnimStep(0);
+    if (route.length === 0) return;
     let step = 0;
-    const ms = result.kind === 'correct' ? UI_TIMING.moveStepMs : UI_TIMING.answerStepMs;
     const id = window.setInterval(() => {
       step++;
       setAnimStep(step);
       if (step >= route.length) window.clearInterval(id);
-    }, ms);
+    }, UI_TIMING.answerStepMs);
     return () => window.clearInterval(id);
   }, [result, route.length]);
   const animDone = !result || animStep >= route.length;
 
   const slotIndexAt = (c: Coord) => cfg.captureSlots.findIndex((s) => sameCoord(s, c));
-  const targetStart = chosen ? cfg.captureSlots[cap.candidates.indexOf(chosen)] : null;
-  const resultStart = result?.defId ? cfg.captureSlots[cap.candidates.indexOf(result.defId)] : null;
+  const caughtStart = caught ? cfg.captureSlots[cap.candidates.indexOf(caught)] : null;
+  const isMiss = (c: Coord) => cap.misses.some((m) => sameCoord(m, c));
+
+  // このランクで既に捕まった魔獣（公開済み）
+  const takenHere = (['P1', 'P2'] as const)
+    .map((p) => ({ p, id: cap.capturedBy[p] }))
+    .filter((t): t is { p: 'P1' | 'P2'; id: string } => !!t.id && t.id !== caught);
 
   const renderCell = (x: number, y: number): ReactNode => {
     const here = { x, y };
-    const i = slotIndexAt(here);
     if (cap.stage === 'reveal') {
+      const i = slotIndexAt(here);
       if (i < 0) return null;
       const id = cap.candidates[i];
       return revealStarted ? <Monster defId={id} owner={null} showCard variant="large" /> : <Monster defId={id} owner={null} faceDown />;
     }
-    if (result?.defId) {
-      const ri = route.findIndex((c) => sameCoord(c, here));
-      if (ri === route.length - 1 && animDone) {
+    if (caught) {
+      if (sameCoord(route[route.length - 1], here) && animDone) {
         return (
           <div className="pop">
-            <Monster defId={result.defId!} owner={result.kind === 'correct' ? result.player : null} />
+            <Monster defId={caught} owner={result!.player} />
           </div>
         );
       }
-      if (resultStart && sameCoord(resultStart, here) && animStep === 0) {
-        return <Monster defId={result.defId!} owner={null} />;
-      }
+      if (caughtStart && sameCoord(caughtStart, here) && animStep === 0) return <Monster defId={caught} owner={null} />;
     }
+    const taken = takenHere.find((t) => sameCoord(captureLanding(state, t.id), here));
+    if (taken) return <Monster defId={taken.id} owner={taken.p} />;
+    if (isMiss(here)) return <div className="empty-mark" aria-label="空っぽ" />;
     return <Grass rustle={hiding} variant={x * 7 + y * 3} />;
   };
 
@@ -108,38 +107,31 @@ export function CapturePhase({ state, dispatch }: Props) {
     const here = { x, y };
     const cls: string[] = [];
     if (cap.stage === 'reveal' && slotIndexAt(here) >= 0) cls.push('is-slot');
-    if (cap.stage === 'answer' && !hiding && chosen) cls.push('is-pickable');
-    if (cap.stage === 'answer' && !hiding && UI_OPTIONS.showTargetStart && targetStart && sameCoord(targetStart, here)) cls.push('is-start');
-    if (result) {
+    if (cap.stage === 'answer' && !hiding && !isMiss(here)) cls.push('is-pickable');
+    if (caught) {
       const ri = route.findIndex((c) => sameCoord(c, here));
       if (ri >= 0 && ri < animStep) cls.push(ri === route.length - 1 ? 'is-landing' : 'is-route');
-      if (resultStart && sameCoord(resultStart, here)) cls.push('is-start');
-      if (result.answer && sameCoord(result.answer, here)) cls.push('is-wrong-pick');
+      if (caughtStart && sameCoord(caughtStart, here)) cls.push('is-start');
     }
+    if (result?.kind === 'wrong' && result.answer && sameCoord(result.answer, here)) cls.push('is-wrong-pick');
     return cls.join(' ');
   };
 
   const cellBadge = (x: number, y: number) => {
-    if (!result) return null;
+    if (!caught) return null;
     const ri = route.findIndex((c) => sameCoord(c, { x, y }));
     return ri >= 0 && ri < animStep ? ri + 1 : null;
   };
 
   const onCell = (x: number, y: number) => {
-    if (cap.stage !== 'answer' || hiding || !chosen) return;
-    dispatch({ type: 'SUBMIT_ANSWER', player: cap.currentPlayer, defId: chosen, answer: { x, y } });
+    if (cap.stage !== 'answer' || hiding || isMiss({ x, y })) return;
+    dispatch({ type: 'SUBMIT_ANSWER', player: cap.currentPlayer, answer: { x, y } });
   };
 
   // キーボード：Enter/Space＝記憶スタート・次へ
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      if (cap.stage === 'answer' && !hiding && /^[1-4]$/.test(e.key)) {
-        const id = cap.candidates[Number(e.key) - 1];
-        if (id && cap.remaining.includes(id)) setChosen(id);
-        return;
-      }
-      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
       if (cap.stage === 'reveal' && !revealStarted) {
         e.preventDefault();
         setRevealStarted(true);
@@ -150,7 +142,7 @@ export function CapturePhase({ state, dispatch }: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [cap.stage, cap.candidates, cap.remaining, hiding, revealStarted, animDone, dispatch]);
+  }, [cap.stage, revealStarted, animDone, dispatch]);
 
   // HUD中央
   const hudActive = cap.stage === 'answer' && !hiding ? cap.currentPlayer : null;
@@ -178,7 +170,7 @@ export function CapturePhase({ state, dispatch }: Props) {
           <br />
           魔獣は草むらに隠れ、足取りどおりに{cap.rank}マス進む。
           <br />
-          先攻 <PlayerTag player={cap.starter} />
+          欲しい魔獣がいる草むらを当てれば仲間になる。先攻 <PlayerTag player={cap.starter} />
         </p>
         <button className="btn btn--primary btn--large" onClick={() => setRevealStarted(true)}>
           記憶をはじめる <KeyHint k="Enter" />
@@ -189,18 +181,13 @@ export function CapturePhase({ state, dispatch }: Props) {
     overlay = <div className="board-flash board-flash--hide">草むらへ</div>;
   } else if (result && animDone) {
     overlay = (
-      <div key={`${result.kind}-${result.defId}-${failSum}`} className={`board-flash board-flash--${result.kind === 'correct' ? 'good' : 'bad'}`}>
-        {result.kind === 'correct' ? '捕獲成功' : result.kind === 'timeout' ? '時間切れ' : 'はずれ'}
+      <div key={`${result.kind}-${cap.missCount}-${cap.remaining.length}`} className={`board-flash board-flash--${caught ? 'good' : 'bad'}`}>
+        {caught ? '捕獲成功' : result.kind === 'timeout' ? '時間切れ' : '空っぽ'}
       </div>
     );
   }
 
-  // 選択パネルは盤中央2×2と同じ並び（左上・右上・左下・右下）
-  const slotXs = [...new Set(cfg.captureSlots.map((c) => c.x))].sort((a, b) => a - b);
-  const slotOrder = cfg.captureSlots
-    .map((c, i) => ({ c, i }))
-    .sort((a, b) => a.c.y - b.c.y || a.c.x - b.c.x)
-    .map((o) => o.i);
+  const hidden = cap.remaining;
 
   return (
     <Stage
@@ -213,7 +200,7 @@ export function CapturePhase({ state, dispatch }: Props) {
       left={<Roster player="P1" entries={state.teams.P1.map((defId) => ({ defId }))} />}
       right={
         <>
-          <Tablet title={cap.stage === 'answer' ? '欲しい魔獣を当てよ' : cap.stage === 'feedback' ? '審判' : '記憶の儀'} className="tablet--command">
+          <Tablet title={cap.stage === 'answer' ? '魔獣を探せ' : cap.stage === 'feedback' ? '審判' : '記憶の儀'} className="tablet--command">
             {cap.stage === 'reveal' && (
               <p className="tablet__lead">{revealStarted ? 'どの位置に、どの足取りの魔獣がいるかを覚えよ。' : '準備ができたら記憶をはじめる。'}</p>
             )}
@@ -222,72 +209,55 @@ export function CapturePhase({ state, dispatch }: Props) {
               <div className="quarry">
                 <p className="tablet__lead">
                   {hiding ? (
-                    '魔獣が草むらに隠れて移動中…'
+                    '草むらに隠れて移動中…'
                   ) : (
                     <>
-                      <PlayerTag player={cap.currentPlayer} /> の番。欲しい魔獣を選び、その魔獣が着地した草むらをクリック。
+                      <PlayerTag player={cap.currentPlayer} /> の番。欲しい魔獣が着地した草むらをクリック。
                     </>
                   )}
                 </p>
-                <div className="pick-grid" style={{ gridTemplateColumns: `repeat(${slotXs.length}, 1fr)` }}>
-                  {slotOrder.map((i) => {
-                    const id = cap.candidates[i];
-                    const def = getMonster(id);
-                    const owner = cap.capturedBy.P1 === id ? 'P1' : cap.capturedBy.P2 === id ? 'P2' : null;
-                    const img = monsterImage(def);
-                    const fails = cap.failures[id] ?? 0;
+                <p className="quarry__label">草むらに潜む魔獣</p>
+                <ul className="quarry__list">
+                  {hidden.map((id) => {
+                    const src = monsterImage(getMonster(id));
                     return (
-                      <button
-                        key={id}
-                        type="button"
-                        className={`pick ${chosen === id ? 'is-chosen' : ''} ${owner ? `is-taken is-taken--${owner.toLowerCase()}` : ''}`}
-                        disabled={hiding || !!owner}
-                        onClick={() => setChosen(id)}
-                      >
-                        <span className="pick__img">{img ? <img src={img} alt="" /> : <Monster defId={id} owner={null} />}</span>
-                        <span className="pick__name">{def.name}</span>
-                        {owner ? (
-                          <span className="pick__tag">{owner === 'P1' ? '青の陣' : '紅の陣'}</span>
-                        ) : fails > 0 ? (
-                          <span className="pick__fails">失敗 {fails}/{cfg.maxCaptureFailures}</span>
-                        ) : null}
-                        <span className="key">{i + 1}</span>
-                      </button>
+                      <li key={id} title={getMonster(id).name}>
+                        <span className="quarry__portrait">{src ? <img src={src} alt="" /> : <Monster defId={id} owner={null} />}</span>
+                        <small>{getMonster(id).name}</small>
+                      </li>
                     );
                   })}
-                </div>
-                {!hiding && (
-                  <p className="hint">
-                    {chosen
-                      ? `「${getMonster(chosen).name}」を狙う。${UI_OPTIONS.showTargetStart ? '紫の枠が出発地点。' : ''}盤の草むらをクリック。`
-                      : 'まず欲しい魔獣を選ぶ（1〜4キーでも選べる）。'}
-                  </p>
-                )}
+                </ul>
+                <span className="answer__fails">
+                  外れ {cap.missCount}/{cfg.maxCaptureFailures}
+                </span>
               </div>
             )}
 
             {cap.stage === 'feedback' && result && (
               <div className={`verdict verdict--${result.kind}`}>
-                {result.kind === 'correct' ? (
-                  <p>
-                    <PlayerTag player={result.player} /> が<br />
-                    <strong>{getMonster(result.defId!).name}</strong> を捕まえた
-                  </p>
-                ) : result.defId ? (
-                  <p>
-                    {result.kind === 'timeout' ? '時間切れ。' : 'そこにはいなかった。'}
-                    <br />
-                    <strong>{getMonster(result.defId).name}</strong> の足取りは {describePattern(getMonster(result.defId).path)}
-                  </p>
+                {caught ? (
+                  <>
+                    <p>
+                      <PlayerTag player={result.player} /> が<br />
+                      <strong>{getMonster(caught).name}</strong> を捕まえた
+                      <br />
+                      <small>足取り：{describePattern(getMonster(caught).path)}</small>
+                    </p>
+                    <MovementCard screenPath={getMonster(caught).path} progress={animStep} size={112} className="verdict__card" />
+                  </>
                 ) : (
-                  <p>時間切れ。魔獣を選ばないまま時が過ぎた。</p>
-                )}
-                {result.defId && (
-                  <MovementCard screenPath={getMonster(result.defId).path} progress={animStep} size={120} className="verdict__card" />
+                  <p>
+                    {result.kind === 'timeout' ? '時間切れ。' : 'その草むらは空っぽだった。'}
+                    <br />
+                    <small>
+                      外れ {cap.missCount}/{cfg.maxCaptureFailures}
+                    </small>
+                  </p>
                 )}
                 {result.grants && animDone && (
                   <ul className="verdict__grants">
-                    <li>失敗が{cfg.maxCaptureFailures}回に達した。魔獣が自ら仲間に加わる。</li>
+                    <li>外れが{cfg.maxCaptureFailures}回に達した。魔獣が自ら仲間に加わる。</li>
                     {result.grants.map((g) => (
                       <li key={g.player}>
                         <PlayerTag player={g.player} /> ← {getMonster(g.defId).name}
@@ -305,7 +275,7 @@ export function CapturePhase({ state, dispatch }: Props) {
         </>
       }
     >
-      <Board size={n} renderCell={renderCell} cellClass={cellClass} cellBadge={cellBadge} onCellClick={onCell} overlay={overlay} />
+      <Board size={cfg.boardSize} renderCell={renderCell} cellClass={cellClass} cellBadge={cellBadge} onCellClick={onCell} overlay={overlay} />
     </Stage>
   );
 }

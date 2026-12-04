@@ -34,9 +34,9 @@ export function applyAction(state: GameState, action: Action): GameState {
     case 'END_REVEAL':
       return endReveal(state);
     case 'SUBMIT_ANSWER':
-      return submitAnswer(state, action.player, action.defId, action.answer);
+      return submitAnswer(state, action.player, action.answer);
     case 'CAPTURE_TIMEOUT':
-      return captureTimeout(state, action.player, action.defId ?? null);
+      return captureTimeout(state, action.player);
     case 'ACK_CAPTURE_RESULT':
       return ackCaptureResult(state);
     case 'BEGIN_PLACEMENT':

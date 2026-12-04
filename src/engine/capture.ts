@@ -30,7 +30,8 @@ export function startCaptureRank(state: GameState, rankIndex: number): GameState
     currentPlayer: starter,
     starter,
     capturedBy: { P1: null, P2: null },
-    failures: {},
+    missCount: 0,
+    misses: [],
     lastResult: null,
   };
   return { ...state, phase: 'capture', rngState: rng, capture };
@@ -70,55 +71,62 @@ export function captureLanding(state: GameState, defId: string): Coord {
   return r[r.length - 1];
 }
 
+/** まだ誰にも捕まっていない魔獣のうち、指定マスに着地しているもの */
+export function hiddenAt(state: GameState, pos: Coord): string[] {
+  const cap = requireCapture(state);
+  return cap.remaining.filter((id) => sameCoord(captureLanding(state, id), pos));
+}
+
 /**
- * 回答：手番のプレイヤーが「欲しい魔獣（defId）」を選び、その着地点だと思う草むら（answer）を指す。
- * answer が null は時間切れ（defId も未選択なら null）。
+ * 回答：手番のプレイヤーが草むらを1つタップする。
+ * そこに着地した魔獣がいればその魔獣を捕まえる（2体いればランダムで1体）。空っぽなら外れ。
+ * answer が null は時間切れ（外れ扱い）。
  */
-export function submitAnswer(state: GameState, player: PlayerId, defId: string | null, answer: Coord | null): GameState {
+export function submitAnswer(state: GameState, player: PlayerId, answer: Coord | null): GameState {
   const cap = requireCapture(state);
   if (cap.stage !== 'answer') throw new GameError('回答受付中ではありません');
   if (player !== cap.currentPlayer) throw new GameError('手番ではありません');
   if (cap.capturedBy[player]) throw new GameError('このランクは捕獲済みです');
-  if (defId !== null && !cap.remaining.includes(defId)) throw new GameError('その魔獣はもう捕まっています');
-  if (answer !== null && defId === null) throw new GameError('狙う魔獣を選んでください');
+  if (answer && cap.misses.some((m) => sameCoord(m, answer))) throw new GameError('そこは空っぽだった草むらです');
 
-  const landing = defId ? captureLanding(state, defId) : null;
-  const correct = defId !== null && answer !== null && landing !== null && sameCoord(answer, landing);
+  let rng = state.rngState;
+  const hits = answer ? hiddenAt(state, answer) : [];
 
-  if (correct) {
-    const result: CaptureResult = { kind: 'correct', player, defId, landing };
+  if (hits.length > 0) {
+    let pick = hits[0];
+    if (hits.length > 1) [pick, rng] = pickTarget(hits, rng);
+    const result: CaptureResult = { kind: 'correct', player, defId: pick, answer: answer! };
     return {
       ...state,
-      teams: { ...state.teams, [player]: [...state.teams[player], defId] },
+      rngState: rng,
+      teams: { ...state.teams, [player]: [...state.teams[player], pick] },
       capture: {
         ...cap,
         stage: 'feedback',
-        capturedBy: { ...cap.capturedBy, [player]: defId },
-        remaining: cap.remaining.filter((id) => id !== defId),
+        capturedBy: { ...cap.capturedBy, [player]: pick },
+        remaining: cap.remaining.filter((id) => id !== pick),
         lastResult: result,
       },
     };
   }
 
-  const result: CaptureResult = {
-    kind: answer === null ? 'timeout' : 'wrong',
-    player,
-    defId,
-    answer: answer ?? undefined,
-    landing,
+  const result: CaptureResult = { kind: answer === null ? 'timeout' : 'wrong', player, defId: null, answer: answer ?? undefined };
+  const missCount = cap.missCount + 1;
+  let next: CaptureState = {
+    ...cap,
+    stage: 'feedback',
+    missCount,
+    misses: answer ? [...cap.misses, answer] : cap.misses,
+    lastResult: result,
   };
-  const failures = defId ? { ...cap.failures, [defId]: (cap.failures[defId] ?? 0) + 1 } : cap.failures;
-  let next: CaptureState = { ...cap, stage: 'feedback', failures, lastResult: result };
   let teams = state.teams;
-  let rng = state.rngState;
 
-  // 同じ魔獣への失敗が上限に達した → 未捕獲プレイヤーへ残り候補からランダム付与
-  if (defId && failures[defId] >= state.config.maxCaptureFailures) {
+  // このランクの外れが上限に達した → 未捕獲プレイヤーへ残り候補からランダム付与
+  if (missCount >= state.config.maxCaptureFailures) {
     const grants: { player: PlayerId; defId: string }[] = [];
     let remaining = cap.remaining.slice();
     const capturedBy = { ...cap.capturedBy };
-    const order: PlayerId[] = [player, otherPlayer(player)];
-    for (const p of order) {
+    for (const p of [player, otherPlayer(player)] as PlayerId[]) {
       if (capturedBy[p]) continue;
       let pick: string;
       [pick, rng] = pickTarget(remaining, rng);
@@ -133,11 +141,8 @@ export function submitAnswer(state: GameState, player: PlayerId, defId: string |
   return { ...state, rngState: rng, teams, capture: next };
 }
 
-export function captureTimeout(state: GameState, player: PlayerId, defId: string | null = null): GameState {
-  const cap = requireCapture(state);
-  // 時間切れ時に選んでいた魔獣が既に捕まっていたら未選択扱い
-  const pick = defId && cap.remaining.includes(defId) ? defId : null;
-  return submitAnswer(state, player, pick, null);
+export function captureTimeout(state: GameState, player: PlayerId): GameState {
+  return submitAnswer(state, player, null);
 }
 
 export function isRankComplete(cap: CaptureState): boolean {

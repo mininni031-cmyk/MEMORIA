@@ -53,8 +53,3 @@ export const UI_TIMING = {
   hideAnimMs: 1600,
 };
 
-/** UI上の表示オプション（ゲームルールではない） */
-export const UI_OPTIONS = {
-  /** 出題中、その魔獣が出発したマスを示す（false にすると出発位置も記憶が必要になり難しくなる） */
-  showTargetStart: true,
-};
