@@ -1,13 +1,34 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PlayerId } from '../types/game';
 import { getMonster } from '../data/monsters';
 import { describePattern } from '../engine/patterns';
+import { monsterImage } from './assetRegistry';
 import { Monster } from './Monster';
 
-export const PLAYER_LABEL: Record<PlayerId, string> = { P1: 'P1（青）', P2: 'P2（赤）' };
+export const PLAYER_LABEL: Record<PlayerId, string> = { P1: 'P1', P2: 'P2' };
+export const PLAYER_NAME: Record<PlayerId, string> = { P1: '青の陣', P2: '紅の陣' };
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
+export const roman = (n: number) => ROMAN[n] ?? String(n);
 
+/** 文中に置く陣営バッジ */
 export function PlayerTag({ player }: { player: PlayerId }) {
-  return <span className={`player-tag player-tag--${player.toLowerCase()}`}>{PLAYER_LABEL[player]}</span>;
+  return (
+    <span className={`ptag ptag--${player.toLowerCase()}`}>
+      <Crest player={player} size={16} />
+      {PLAYER_NAME[player]}
+    </span>
+  );
+}
+
+/** 陣営の紋章（盾形） */
+export function Crest({ player, size = 40 }: { player: PlayerId; size?: number }) {
+  return (
+    <svg className={`crest crest--${player.toLowerCase()}`} width={size} height={size} viewBox="0 0 40 44" aria-hidden="true">
+      <path d="M20 1 38 7v14c0 11-8 18-18 22C10 39 2 32 2 21V7Z" className="crest__shield" />
+      <path d="M20 5 34 9.6V21c0 8.6-6 14.4-14 17.8C12 35.4 6 29.6 6 21V9.6Z" className="crest__inner" />
+      <path d="m20 11 6 9-6 11-6-11Z" className="crest__gem" />
+    </svg>
+  );
 }
 
 /** 秒カウントダウン。running が true になった時点から計測し、0で onExpire を1回だけ呼ぶ */
@@ -34,38 +55,165 @@ export function useCountdown(seconds: number, running: boolean, onExpire: () => 
   return left;
 }
 
+/** 砂時計ゲージ */
 export function TimerBar({ left, total }: { left: number; total: number }) {
+  const ratio = Math.max(0, Math.min(1, left / total));
   return (
-    <div className="timer" role="timer" aria-label={`残り${Math.ceil(left)}秒`}>
-      <div className="timer__fill" style={{ width: `${(left / total) * 100}%` }} />
-      <span className="timer__text">{Math.ceil(left)}秒</span>
+    <div className={`timer ${ratio < 0.34 ? 'is-low' : ''}`} role="timer" aria-label={`残り${Math.ceil(left)}秒`}>
+      <div className="timer__track">
+        <div className="timer__fill" style={{ width: `${ratio * 100}%` }} />
+      </div>
+      <span className="timer__num">{Math.ceil(left)}</span>
     </div>
   );
 }
 
-/** 捕獲済みモンスターの常時確認パネル */
-export function TeamPanel({ player, team }: { player: PlayerId; team: string[] }) {
+/* ================= 画面レイアウト ================= */
+
+/** 全フェーズ共通の舞台：上にHUD、中央に盤、左右に陣営 */
+export function Stage({ hud, left, right, children, phase }: { hud: ReactNode; left?: ReactNode; right?: ReactNode; children: ReactNode; phase: string }) {
   return (
-    <section className={`team-panel team-panel--${player.toLowerCase()}`}>
-      <h3 className="team-panel__title">
-        <PlayerTag player={player} /> チーム {team.length}/5
+    <div className={`stage stage--${phase}`}>
+      {hud}
+      <div className="stage__body">
+        <aside className="stage__side stage__side--left">{left}</aside>
+        <main className="stage__center">{children}</main>
+        <aside className="stage__side stage__side--right">{right}</aside>
+      </div>
+    </div>
+  );
+}
+
+/** 上部HUD：P1バナー / 中央プレート / P2バナー */
+export function Hud({
+  teams,
+  active,
+  title,
+  sub,
+  children,
+}: {
+  teams: Record<PlayerId, string[]>;
+  active?: PlayerId | null;
+  title: ReactNode;
+  sub?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <header className="hud">
+      <PlayerBanner player="P1" team={teams.P1} active={active === 'P1'} />
+      <div className="hud__plate">
+        <div className="hud__title">{title}</div>
+        {sub && <div className="hud__sub">{sub}</div>}
+        {children}
+      </div>
+      <PlayerBanner player="P2" team={teams.P2} active={active === 'P2'} />
+    </header>
+  );
+}
+
+function PlayerBanner({ player, team, active }: { player: PlayerId; team: string[]; active: boolean }) {
+  const byRank = [1, 2, 3, 4, 5].map((r) => team.find((id) => getMonster(id).rank === r) ?? null);
+  return (
+    <div className={`banner banner--${player.toLowerCase()} ${active ? 'is-active' : ''}`}>
+      <Crest player={player} size={44} />
+      <div className="banner__text">
+        <span className="banner__label">PLAYER {player === 'P1' ? 1 : 2}</span>
+        <strong className="banner__name">{PLAYER_NAME[player]}</strong>
+      </div>
+      <ol className="banner__slots" aria-label="捕獲済み">
+        {byRank.map((id, i) => {
+          const src = id ? monsterImage(getMonster(id)) : null;
+          return (
+            <li key={i} className={`slot ${id ? 'is-filled' : ''}`} title={id ? getMonster(id).name : `ランク${i + 1} 未捕獲`}>
+              {src ? <img src={src} alt="" /> : <span>{roman(i + 1)}</span>}
+            </li>
+          );
+        })}
+      </ol>
+      {active && <span className="banner__turn">TURN</span>}
+    </div>
+  );
+}
+
+/** 石板パネル */
+export function Tablet({ title, children, className = '' }: { title?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={`tablet ${className}`}>
+      {title && <h3 className="tablet__title">{title}</h3>}
+      <div className="tablet__body">{children}</div>
+    </section>
+  );
+}
+
+export interface RosterEntry {
+  defId: string;
+  stunned?: boolean;
+  note?: string;
+  selected?: boolean;
+  onClick?: () => void;
+  keyHint?: string;
+  dim?: boolean;
+}
+
+/** 陣営の魔獣一覧（ランク順）。捕獲済みモンスターの画像と固有経路を常時確認できる */
+export function Roster({ player, entries, title, empty = 'まだ仲間がいない' }: { player: PlayerId; entries: RosterEntry[]; title?: ReactNode; empty?: string }) {
+  const sorted = [...entries].sort((a, b) => getMonster(a.defId).rank - getMonster(b.defId).rank);
+  return (
+    <section className={`roster roster--${player.toLowerCase()}`}>
+      <h3 className="roster__title">
+        <Crest player={player} size={20} />
+        {title ?? `${PLAYER_NAME[player]}の魔獣`}
+        <span className="roster__count">{entries.length}/5</span>
       </h3>
-      <ul className="team-panel__list">
-        {team.map((id) => (
-          <li key={id} className="team-panel__item">
-            <Monster defId={id} owner={player} variant="panel" showCard />
-            <div className="team-panel__meta">
-              <strong>{getMonster(id).name}</strong>
-              <span>
-                R{getMonster(id).rank}・{describePattern(getMonster(id).path)}
-              </span>
-            </div>
-          </li>
-        ))}
-        {team.length === 0 && <li className="team-panel__empty">まだいません</li>}
+      <ul className="roster__list">
+        {sorted.map((e) => {
+          const def = getMonster(e.defId);
+          const Tag = e.onClick ? 'button' : 'div';
+          return (
+            <li key={e.defId}>
+              <Tag
+                className={`unit ${e.selected ? 'is-selected' : ''} ${e.onClick ? 'is-clickable' : ''} ${e.dim ? 'is-dim' : ''}`}
+                onClick={e.onClick}
+                type={e.onClick ? 'button' : undefined}
+              >
+                <span className="unit__rank">{roman(def.rank)}</span>
+                <Monster defId={e.defId} owner={player} variant="panel" showCard stunned={e.stunned} />
+                <span className="unit__meta">
+                  <strong>{def.name}</strong>
+                  <small>{describePattern(def.path)}</small>
+                  {e.note && <em className="unit__note">{e.note}</em>}
+                </span>
+                {e.keyHint && <span className="key">{e.keyHint}</span>}
+              </Tag>
+            </li>
+          );
+        })}
+        {entries.length === 0 && <li className="roster__empty">{empty}</li>}
       </ul>
     </section>
   );
+}
+
+/** 盤面上に重ねる告知バナー */
+export function BoardBanner({
+  children,
+  tone = 'neutral',
+  at = 'center',
+}: {
+  children: ReactNode;
+  tone?: 'neutral' | 'p1' | 'p2' | 'good' | 'bad';
+  /** center＝盤を暗くして覆う / clear＝盤を暗くせず中央に表示（駒を見せたいとき） */
+  at?: 'center' | 'clear';
+}) {
+  return (
+    <div className={`board-banner board-banner--${tone} board-banner--${at}`}>
+      <div className="board-banner__inner">{children}</div>
+    </div>
+  );
+}
+
+export function KeyHint({ k }: { k: string }) {
+  return <span className="key">{k}</span>;
 }
 
 export function ErrorToast({ message, onClose }: { message: string | null; onClose: () => void }) {

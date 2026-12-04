@@ -1,51 +1,70 @@
 /* ============================================================
-   デザイントークン（UI担当はこのファイルを中心に差し替える）
-   色・余白・フォント・角丸はすべてCSS変数で管理
+   MEMORIA デザイントークン
+   テーマ：古代遺跡の卓上ゲーム（石・羊皮紙・青銅・宝石）
+   色・余白・フォント・角丸・寸法はすべてここで管理する
    ============================================================ */
 :root {
-  /* プレイヤー色 */
-  --p1: #2f6fdf;
-  --p1-soft: #d6e4ff;
-  --p2: #d9393e;
-  --p2-soft: #ffd9da;
-  --neutral: #6b6f7a;
+  /* 陣営色 */
+  --p1: #3f86c9;
+  --p1-deep: #173a62;
+  --p1-glow: #8cc6f5;
+  --p2: #cc4a3e;
+  --p2-deep: #5e1a16;
+  --p2-glow: #f5a08f;
+  --neutral: #6c6a62;
+
+  /* 石・羊皮紙・青銅 */
+  --night: #111514;
+  --stone-900: #171c1b;
+  --stone-800: #1f2624;
+  --stone-700: #2b3330;
+  --stone-600: #3a4440;
+  --parch: #f2e4c4;
+  --parch-2: #e6d2a6;
+  --parch-edge: #b9975c;
+  --ink: #2a2017;
+  --ink-soft: #5d4b35;
+  --bronze: #8a6a34;
+  --gold: #d2ad62;
+  --gold-hi: #f4dc9c;
+  --emerald: #2f8a63;
+  --emerald-deep: #18503b;
+
+  /* 文字色 */
+  --text: #f1e5c9;
+  --text-dim: #b7aa8d;
+  --ok: #7fdca3;
+  --ng: #ff8f7f;
 
   /* 盤面 */
-  --board-light: #e9e4d8;
-  --board-dark: #d8d1c1;
-  --board-line: #b9b09c;
-  --board-zone: #fff3b0;
-  --board-slot: #efe2ff;
-  --route: rgba(255, 140, 0, 0.35);
-  --landing-ok: rgba(40, 180, 90, 0.55);
-  --landing-bad: rgba(220, 40, 40, 0.45);
-  --last-move: rgba(120, 90, 255, 0.25);
+  --board-line: rgba(64, 44, 18, 0.28);
+  --board-tint: rgba(255, 238, 200, 0.06);
+  --board-zone: rgba(255, 212, 112, 0.32);
+  --board-slot: rgba(70, 40, 100, 0.22);
+  --route: rgba(242, 140, 27, 0.36);
+  --landing-ok: rgba(64, 196, 120, 0.5);
+  --landing-bad: rgba(214, 52, 40, 0.45);
+  --last-move: rgba(244, 220, 156, 0.85);
 
-  /* 移動カード */
-  --card-bg: #fff8e6; /* クリーム */
+  /* 移動カード（仕様：クリーム背景・紫の始点・オレンジの矢印） */
+  --card-bg: #fff8e6;
   --card-grid: #d6c9a8;
-  --card-start: #7a3ec8; /* 紫 */
-  --card-arrow: #f28c1b; /* オレンジ */
+  --card-start: #7a3ec8;
+  --card-arrow: #f28c1b;
+  --card-frame: #4b3519;
 
   /* 旗 */
   --flag-pole: #4a4a4a;
 
-  /* UI */
-  --bg: #f6f4ef;
-  --surface: #ffffff;
-  --text: #22252b;
-  --muted: #6b6f7a;
-  --accent: #7a3ec8;
-  --ok: #1c9a52;
-  --ng: #c62828;
-
   /* フォント */
-  --font-body: system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif;
-  --font-display: 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif;
-  --fs-sm: 0.8rem;
-  --fs-md: 1rem;
-  --fs-lg: 1.25rem;
-  --fs-xl: 2rem;
+  --font-latin: 'Cinzel', 'Times New Roman', serif;
+  --font-display: 'Shippori Mincho B1', 'Yu Mincho', 'Hiragino Mincho ProN', serif;
+  --font-body: 'Zen Kaku Gothic New', 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
+  --fs-xs: 13px;
+  --fs-sm: 14px;
+  --fs-md: 16px;
+  --fs-lg: 20px;
+  --fs-xl: 30px;
 
   /* 余白 */
   --sp-1: 4px;
@@ -54,25 +73,16 @@
   --sp-4: 16px;
   --sp-6: 24px;
 
-  /* 角丸 */
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 14px;
+  /* 角（面取り） */
+  --notch: 8px;
+  --radius-sm: 3px;
+  --radius-md: 5px;
 
-  /* レイアウト（PC向け：盤の左右にサイドパネル） */
-  --side-left-w: 300px;
-  --side-right-w: 340px;
-  /* 盤面サイズ：画面の高さに合わせて最大化（左右パネル分を差し引く） */
-  --board-size: clamp(440px, min(calc(100vh - 120px), calc(100vw - var(--side-left-w) - var(--side-right-w) - 80px)), 860px);
-}
-:root {
-  --p1: #275e8b; --p1-soft: #deedf3; --p2: #a63f38; --p2-soft: #f9e4d9;
-  --bg: #f3efe4; --surface: #fffcf3; --text: #263c35; --muted: #5c665b;
-  --accent: #255747; --gold: #a3834d; --edge: #d6c8a9; --ok: #24673d;
-  --board-light: rgb(255 245 219 / 51%); --board-dark: rgb(211 191 147 / 48%);
-  --board-line: #9d8d6c85; --board-zone: #ffdb81c9; --board-slot: #efe5f5;
-  --radius-sm: 4px; --radius-md: 7px; --radius-lg: 12px;
-  --font-display: Georgia, 'Yu Mincho', 'Hiragino Mincho ProN', serif;
-  --side-left-w: clamp(202px, 19vw, 300px); --side-right-w: clamp(252px, 23vw, 340px);
-  --board-size: clamp(440px, min(calc(100vh - 164px), calc(100vw - var(--side-left-w) - var(--side-right-w) - 82px)), 860px);
+  /* レイアウト（PC） */
+  --hud-h: 86px;
+  --side-left-w: 292px;
+  --side-right-w: 304px;
+  --stage-gap: 18px;
+  /* 盤面：画面の高さいっぱいまで拡大（左右の陣営と余白を差し引く） */
+  --board-size: max(520px, min(calc(100vh - var(--hud-h) - 44px), calc(100vw - var(--side-left-w) - var(--side-right-w) - 2 * var(--stage-gap) - 40px), 1060px));
 }

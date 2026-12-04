@@ -10,10 +10,12 @@ export interface BoardProps {
   cellBadge?: (x: number, y: number) => ReactNode;
   /** マウスホバー（PC）。盤外に出たら null */
   onCellHover?: (cell: { x: number; y: number } | null) => void;
+  /** 盤面の上に重ねる表示（告知バナーなど） */
+  overlay?: ReactNode;
 }
 
 /** 盤面（レスポンシブなN×Nグリッド）。座標 (x,y)：左上が(0,0) */
-export function Board({ size, renderCell, cellClass, onCellClick, cellBadge, onCellHover }: BoardProps) {
+export function Board({ size, renderCell, cellClass, onCellClick, cellBadge, onCellHover, overlay }: BoardProps) {
   const bg = boardBackground();
   const cells: ReactNode[] = [];
   for (let y = 0; y < size; y++) {
@@ -37,12 +39,15 @@ export function Board({ size, renderCell, cellClass, onCellClick, cellBadge, onC
     }
   }
   return (
+    <div className="board-frame">
     <div
       className="board"
       onMouseLeave={onCellHover ? () => onCellHover(null) : undefined}
       style={{ ['--board-n' as string]: size, ...(bg ? { backgroundImage: `url(${bg})` } : {}) }}
     >
       {cells}
+    </div>
+    {overlay}
     </div>
   );
 }

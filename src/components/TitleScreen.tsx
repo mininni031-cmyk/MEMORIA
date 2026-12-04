@@ -1,28 +1,47 @@
 import { resolveAsset } from './assetRegistry';
+import { KeyHint } from './common';
 
 export function Brand() {
   return <img className="brand" src={resolveAsset('assets/icons/memoria.svg')!} alt="MEMORIA" />;
 }
 
 export function TitleScreen({ reveal, answer, start }: { reveal: number; answer: number; start: () => void }) {
-  const rules = [
-    { title: '魔獣の経路を覚える', text: `4体の経路を${reveal}秒間記憶。${answer}秒以内に答えて、ランクごとに1体を仲間にします。`, image: 'monsters/R1_02' },
-    { title: '自陣に駒を並べる', text: '相手に見えないように、自陣の2列へ旗1本と仲間の魔獣5体を配置します。', image: 'flags/blue_flag' },
-    { title: '相手の旗を奪う', text: '盤の端は反対側につながります。敵の駒と位置を交換しながら、旗を目指しましょう。', image: 'monsters/R5_03' },
+  const steps = [
+    { no: 'I', title: '覚える', text: `4体の魔獣の足取りを${reveal}秒で記憶し、${answer}秒以内に答えて仲間にする。`, image: 'monsters/R1_02' },
+    { no: 'II', title: '布陣する', text: '自陣の2列に、旗1本と仲間の魔獣5体を相手に見せずに並べる。', image: 'flags/blue_flag' },
+    { no: 'III', title: '旗を奪う', text: '盤の端は反対側へつながる。敵と位置を入れ替えながら旗を目指す。', image: 'monsters/R5_03' },
   ];
-  return <main className="phase phase--title">
-    <section className="title-hero">
-      <div className="title-copy">
-        <h1><Brand /></h1>
-        <h2>記憶で戦う、<br />魔獣の旗取り合戦。</h2>
-        <p>古代遺跡を舞台に、魔獣の足取りを記憶して<br />相手の旗を目指す、ふたりの対戦ボードゲーム。</p>
-        <button className="btn btn--primary btn--large" onClick={start}>ゲーム開始 <kbd>Enter</kbd></button>
-        <small>2人対戦　／　同じPCで交互にプレイ</small>
+  return (
+    <main className="title">
+      <div className="title__art" aria-hidden="true" />
+      <div className="title__copy">
+        <h1 className="title__logo">
+          <Brand />
+        </h1>
+        <p className="title__tagline">魔獣の旗取り合戦</p>
+        <p className="title__lead">
+          古代遺跡を舞台に、魔獣の足取りを記憶して
+          <br />
+          相手の旗を目指す、ふたりの対戦ボードゲーム。
+        </p>
+        <button className="btn btn--primary btn--title" onClick={start}>
+          対戦をはじめる <KeyHint k="Enter" />
+        </button>
+        <span className="title__press">PRESS ENTER</span>
+        <small className="title__note">2人対戦 ／ 同じPCで交互にプレイ</small>
       </div>
-    </section>
-    <h2 className="section-title">遊び方</h2>
-    <div className="rule-grid">{rules.map((rule) =>
-      <article key={rule.title}><img alt="" src={resolveAsset('assets/' + rule.image + '.png')!} /><div><h3>{rule.title}</h3><p>{rule.text}</p></div></article>
-    )}</div>
-  </main>;
+      <ol className="title__steps">
+        {steps.map((s) => (
+          <li key={s.no} className="step">
+            <span className="step__no">{s.no}</span>
+            <img alt="" src={resolveAsset('assets/' + s.image + '.png')!} />
+            <div>
+              <h3>{s.title}</h3>
+              <p>{s.text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </main>
+  );
 }

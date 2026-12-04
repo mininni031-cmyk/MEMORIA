@@ -1,12 +1,12 @@
 import { Flag } from './components/Flag';
-import { Brand, TitleScreen } from './components/TitleScreen';
+import { TitleScreen } from './components/TitleScreen';
 import { useEffect } from 'react';
 import { useGame } from './hooks/useGame';
 import { CapturePhase } from './components/CapturePhase';
 import { PlacementPhase } from './components/PlacementPhase';
 import { BattlePhase } from './components/BattlePhase';
 import { ResultScreen } from './components/ResultScreen';
-import { ErrorToast, TeamPanel } from './components/common';
+import { BoardBanner, ErrorToast, Hud, KeyHint, Roster, Stage } from './components/common';
 
 export default function App() {
   const { state, dispatch, error, clearError } = useGame();
@@ -36,24 +36,27 @@ export default function App() {
       break;
     case 'teamComplete':
       content = (
-        <div className="phase phase--team">
-          <header className="phase__header">
-            <h2>チーム編成完了</h2>
-            <p className="phase__sub">次は旗とモンスターの初期配置です。</p>
-          </header>
-          <div className="phase__body">
-            <TeamPanel player="P1" team={state.teams.P1} />
-            <div className="team-summary panel center">
-              <div className="crossed-flags"><Flag owner="P1" /><Flag owner="P2" /></div>
-              <h3>旗と魔獣を配置</h3>
-              <p>先にP1、続いてP2が自陣に駒を置きます。</p>
+        <Stage
+          phase="team"
+          hud={<Hud teams={state.teams} title={<>MUSTER<span className="hud__title-ja">編成完了</span></>} sub="両軍に5体の魔獣がそろった" />}
+          left={<Roster player="P1" entries={state.teams.P1.map((defId) => ({ defId }))} />}
+          right={<Roster player="P2" entries={state.teams.P2.map((defId) => ({ defId }))} />}
+        >
+          <div className="board-frame board-frame--empty">
+            <BoardBanner>
+              <div className="crossed-flags">
+                <Flag owner="P1" />
+                <Flag owner="P2" />
+              </div>
+              <span className="bb-kicker">NEXT · FORMATION</span>
+              <h2 className="bb-title">旗と魔獣を布陣せよ</h2>
+              <p>先に青の陣、続いて紅の陣が自陣に駒を置く。</p>
               <button className="btn btn--primary btn--large" onClick={() => dispatch({ type: 'BEGIN_PLACEMENT' })}>
-                配置へ進む <kbd>Enter</kbd>
+                布陣へ進む <KeyHint k="Enter" />
               </button>
-            </div>
-            <TeamPanel player="P2" team={state.teams.P2} />
+            </BoardBanner>
           </div>
-        </div>
+        </Stage>
       );
       break;
     case 'placement':
@@ -74,7 +77,6 @@ export default function App() {
       // クリック後にボタンへフォーカスが残ると Enter キーで二重に押されるため外す
       onMouseUp={(e) => (e.target as HTMLElement).closest('button')?.blur()}
     >
-      <header className="mast"><Brand /><span>ローカル対戦 <b>2 PLAYERS</b></span></header>
       {content}
       <ErrorToast message={error} onClose={clearError} />
     </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Action, Dir, GameState } from '../types/game';
 import { getMonster } from '../data/monsters';
 import { UI_TIMING } from '../data/gameConfig';
@@ -7,19 +7,28 @@ import { sameCoord } from '../engine/movement';
 import { Board } from './Board';
 import { Monster } from './Monster';
 import { MovementCard } from './MovementCard';
-import { PlayerTag, TeamPanel, TimerBar, useCountdown } from './common';
+import { BoardBanner, Hud, KeyHint, PlayerTag, Roster, Stage, Tablet, TimerBar, roman, useCountdown } from './common';
 
 interface Props {
   state: GameState;
   dispatch: (a: Action) => boolean;
 }
 
-const DIR_BUTTONS: { dir: Dir; label: string; arrow: string }[] = [
-  { dir: 'U', label: '前', arrow: '↑' },
-  { dir: 'L', label: '左', arrow: '←' },
-  { dir: 'R', label: '右', arrow: '→' },
-  { dir: 'D', label: '後', arrow: '↓' },
+const DIR_BUTTONS: { dir: Dir; label: string }[] = [
+  { dir: 'U', label: '前' },
+  { dir: 'L', label: '左' },
+  { dir: 'R', label: '右' },
+  { dir: 'D', label: '後' },
 ];
+
+const ROT: Record<Dir, number> = { U: 0, R: 90, D: 180, L: 270 };
+export function ArrowGlyph({ dir }: { dir: Dir }) {
+  return (
+    <svg viewBox="0 0 24 24" width="26" height="26" style={{ transform: `rotate(${ROT[dir]}deg)` }} aria-hidden="true">
+      <path d="M12 3 21 13h-6v8H9v-8H3Z" fill="currentColor" />
+    </svg>
+  );
+}
 
 export function CapturePhase({ state, dispatch }: Props) {
   const cap = state.capture!;
@@ -34,12 +43,13 @@ export function CapturePhase({ state, dispatch }: Props) {
   const attemptKey = `${cap.rank}-${cap.target}-${cap.currentPlayer}-${cap.failuresOnTarget}-${cap.stage}`;
   useEffect(() => setInput(''), [attemptKey]);
 
-  const revealLeft = useCountdown(cfg.revealSeconds, cap.stage === 'reveal' && revealStarted, () =>
-    dispatch({ type: 'END_REVEAL' }),
-  cap.rank);
-  const answerLeft = useCountdown(cfg.answerSeconds, cap.stage === 'answer', () =>
-    dispatch({ type: 'CAPTURE_TIMEOUT', player: cap.currentPlayer }),
-  attemptKey);
+  const revealLeft = useCountdown(cfg.revealSeconds, cap.stage === 'reveal' && revealStarted, () => dispatch({ type: 'END_REVEAL' }), cap.rank);
+  const answerLeft = useCountdown(
+    cfg.answerSeconds,
+    cap.stage === 'answer',
+    () => dispatch({ type: 'CAPTURE_TIMEOUT', player: cap.currentPlayer }),
+    attemptKey,
+  );
 
   // 不正解時：正しい経路を1マスずつアニメーション
   const result = cap.stage === 'feedback' ? cap.lastResult : null;
@@ -63,27 +73,20 @@ export function CapturePhase({ state, dispatch }: Props) {
 
   const renderCell = (x: number, y: number) => {
     const i = slotIndexAt(x, y);
-    return i < 0 ? null : renderSlot(i);
-  };
-
-  // 中央2×2の拡大表示（盤面と同じ並びで大きく表示）
-  const slotXs = [...new Set(cfg.captureSlots.map((c) => c.x))].sort((a, b) => a - b);
-  const slotYs = [...new Set(cfg.captureSlots.map((c) => c.y))].sort((a, b) => a - b);
-
-  function renderSlot(i: number) {
+    if (i < 0) return null;
     const id = cap.candidates[i];
     const owner = ownerOf(id);
     if (cap.stage === 'reveal') {
       return revealStarted ? <Monster defId={id} owner={null} showCard variant="large" /> : <Monster defId={id} owner={null} faceDown />;
     }
     if (owner) return <Monster defId={id} owner={owner} showCard variant="large" />;
-    if (result && result.defId === id && result.kind !== 'correct') return <Monster defId={id} owner={null} />;
+    if (result && result.defId === id && result.kind !== 'correct') return <Monster defId={id} owner={null} variant="large" />;
     return <Monster defId={id} owner={null} faceDown selected={cap.target === id} />;
-  }
+  };
 
   const press = (d: Dir) => canAppend(input, d, cap.rank) && setInput(input + d);
 
-  // PC向けキーボード操作
+  // キーボード操作
   // 記憶前: Enter/Space=記憶スタート / 回答中: 矢印キー・WASD=方向, Backspace=1つ戻す, Enter=回答 / 結果: Enter=次へ
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -93,7 +96,10 @@ export function CapturePhase({ state, dispatch }: Props) {
         e.preventDefault();
         setRevealStarted(true);
       } else if (cap.stage === 'answer') {
-        const map: Record<string, Dir> = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R', w: 'U', s: 'D', a: 'L', d: 'R', W: 'U', S: 'D', A: 'L', D: 'R' };
+        const map: Record<string, Dir> = {
+          ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R',
+          w: 'U', s: 'D', a: 'L', d: 'R', W: 'U', S: 'D', A: 'L', D: 'R',
+        };
         if (map[k]) {
           e.preventDefault();
           setInput((cur) => (canAppend(cur, map[k], cap.rank) ? cur + map[k] : cur));
@@ -113,116 +119,129 @@ export function CapturePhase({ state, dispatch }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, [cap.stage, cap.rank, cap.currentPlayer, revealStarted, input, animDone, dispatch]);
 
+  // HUD中央
+  const hudActive = cap.stage === 'answer' ? cap.currentPlayer : null;
+  let hudSub: ReactNode = `ランク${roman(cap.rank)}＝必ず${cap.rank}マス進む`;
+  let timer: ReactNode = null;
+  if (cap.stage === 'reveal' && revealStarted) {
+    hudSub = '足取りを覚えよ';
+    timer = <TimerBar left={revealLeft} total={cfg.revealSeconds} />;
+  } else if (cap.stage === 'answer') {
+    hudSub = <><PlayerTag player={cap.currentPlayer} /> の回答</>;
+    timer = <TimerBar left={answerLeft} total={cfg.answerSeconds} />;
+  }
+
+  // 盤上の告知
+  let overlay: ReactNode = null;
+  if (cap.stage === 'reveal' && !revealStarted) {
+    overlay = (
+      <BoardBanner>
+        <span className="bb-kicker">RANK {roman(cap.rank)}</span>
+        <h2 className="bb-title">記憶の儀</h2>
+        <p>4体の魔獣の足取りを{cfg.revealSeconds}秒で覚えよ。<br />カードは「上＝前」。先攻 <PlayerTag player={cap.starter} /></p>
+        <button className="btn btn--primary btn--large" onClick={() => setRevealStarted(true)}>
+          記憶をはじめる <KeyHint k="Enter" />
+        </button>
+      </BoardBanner>
+    );
+  } else if (result) {
+    overlay = (
+      <div key={`${result.kind}-${result.defId}-${cap.failuresOnTarget}`} className={`board-flash board-flash--${result.kind === 'correct' ? 'good' : 'bad'}`}>
+        {result.kind === 'correct' ? '捕獲成功' : result.kind === 'timeout' ? '時間切れ' : '不正解'}
+      </div>
+    );
+  }
+
   return (
-    <div className="phase phase--capture">
-      <header className="phase__header">
-        <h2>ランク{cap.rank} 記憶・捕獲フェーズ</h2>
-        <p className="phase__sub">ランク{cap.rank}＝必ず{cap.rank}マス移動。先攻：<PlayerTag player={cap.starter} /></p>
-      </header>
-
-      <div className="phase__body pc-3col">
-        <aside className="side side--left">
-          <TeamPanel player="P1" team={state.teams.P1} />
-        </aside>
-        <div className="phase__center">
-          <Board
-            size={cfg.boardSize}
-            renderCell={renderCell}
-            cellClass={(x, y) => (slotIndexAt(x, y) >= 0 ? 'is-slot' : '')}
-          />
-        </div>
-        <aside className="side side--right">
-
-          <h3 className="zoom-title">中央4マスの拡大</h3>
-          <div
-            className="slot-zoom"
-            style={{ gridTemplateColumns: `repeat(${slotXs.length}, 1fr)` }}
-            aria-label="中央マスの拡大表示"
-          >
-            {slotYs.flatMap((y) =>
-              slotXs.map((x) => {
-                const i = slotIndexAt(x, y);
-                return (
-                  <div key={`${x},${y}`} className="slot-zoom__cell">
-                    {i >= 0 && renderSlot(i)}
-                  </div>
-                );
-              }),
-            )}
-          </div>
-
-          <div className="panel">
-            {cap.stage === 'reveal' && !revealStarted && (
-              <>
-                <p>4体のモンスターと移動パターンを{cfg.revealSeconds}秒間公開します。カードは「上＝前」です。</p>
-                <button className="btn btn--primary" onClick={() => setRevealStarted(true)}>記憶スタート <kbd>Enter</kbd></button>
-              </>
-            )}
-            {cap.stage === 'reveal' && revealStarted && (
-              <>
-                <p>覚えてください！</p>
-                <TimerBar left={revealLeft} total={cfg.revealSeconds} />
-              </>
+    <Stage
+      phase="capture"
+      hud={
+        <Hud teams={state.teams} active={hudActive} title={<>RANK {roman(cap.rank)}<span className="hud__title-ja">記憶と捕獲</span></>} sub={hudSub}>
+          {timer}
+        </Hud>
+      }
+      left={<Roster player="P1" entries={state.teams.P1.map((defId) => ({ defId }))} />}
+      right={
+        <>
+          <Tablet title={cap.stage === 'answer' ? '経路を刻め' : cap.stage === 'feedback' ? '審判' : '記憶の儀'} className="tablet--command">
+            {cap.stage === 'reveal' && (
+              <p className="tablet__lead">{revealStarted ? '盤の中央、4体のカードを覚えよ。' : '準備ができたら記憶をはじめる。'}</p>
             )}
 
             {cap.stage === 'answer' && (
-              <>
-                <p>
-                  <PlayerTag player={cap.currentPlayer} /> の回答：光っている伏せモンスターの移動パターンは？
-                  {cap.failuresOnTarget > 0 && <span className="muted">（この対象への失敗 {cap.failuresOnTarget}/{cfg.maxCaptureFailures}）</span>}
+              <div className="answer">
+                <p className="tablet__lead">
+                  光る伏せ札の魔獣は、どう進む？
+                  {cap.failuresOnTarget > 0 && (
+                    <span className="answer__fails">
+                      失敗 {cap.failuresOnTarget}/{cfg.maxCaptureFailures}
+                    </span>
+                  )}
                 </p>
-                <TimerBar left={answerLeft} total={cfg.answerSeconds} />
-                <p className="muted">キーボード：矢印キー／WASDで方向入力</p>
-                <div className="answer">
+                <div className="answer__row">
                   <div className="answer__preview">
-                    <MovementCard screenPath={input} size={88} />
-                    <span>{input ? describePattern(input) : '—'}（{input.length}/{cap.rank}）</span>
+                    <MovementCard screenPath={input} size={104} />
+                    <span className="answer__steps">
+                      {[...Array(cap.rank)].map((_, i) => (
+                        <i key={i} className={i < input.length ? 'is-on' : ''} />
+                      ))}
+                    </span>
+                    <small>{input ? describePattern(input) : '未入力'}</small>
                   </div>
                   <div className="dpad">
                     {DIR_BUTTONS.map((b) => (
                       <button
                         key={b.dir}
-                        className={`btn dpad__btn dpad__btn--${b.dir}`}
+                        className={`dpad__btn dpad__btn--${b.dir}`}
                         disabled={!canAppend(input, b.dir, cap.rank)}
                         onClick={() => press(b.dir)}
+                        aria-label={b.label}
                       >
-                        {b.arrow}
+                        <ArrowGlyph dir={b.dir} />
                         <small>{b.label}</small>
                       </button>
                     ))}
                   </div>
-                  <div className="answer__actions">
-                    <button className="btn" onClick={() => setInput(input.slice(0, -1))} disabled={!input}>1つ戻す <kbd>BS</kbd></button>
-                    <button
-                      className="btn btn--primary"
-                      disabled={input.length !== cap.rank}
-                      onClick={() => dispatch({ type: 'SUBMIT_ANSWER', player: cap.currentPlayer, answer: input })}
-                    >
-                      回答する <kbd>Enter</kbd>
-                    </button>
-                  </div>
                 </div>
-              </>
+                <div className="actions">
+                  <button className="btn" onClick={() => setInput(input.slice(0, -1))} disabled={!input}>
+                    戻す <KeyHint k="BS" />
+                  </button>
+                  <button
+                    className="btn btn--primary"
+                    disabled={input.length !== cap.rank}
+                    onClick={() => dispatch({ type: 'SUBMIT_ANSWER', player: cap.currentPlayer, answer: input })}
+                  >
+                    回答 <KeyHint k="Enter" />
+                  </button>
+                </div>
+                <p className="hint">矢印キー / WASD でも入力できる</p>
+              </div>
             )}
 
             {cap.stage === 'feedback' && result && (
-              <div className={`feedback feedback--${result.kind}`}>
+              <div className={`verdict verdict--${result.kind}`}>
                 {result.kind === 'correct' ? (
-                  <p>
-                    正解！ <PlayerTag player={result.player} /> が「{getMonster(result.defId).name}」を捕獲しました。
-                  </p>
+                  <>
+                    <Monster defId={result.defId} owner={result.player} variant="panel" showCard />
+                    <p>
+                      <PlayerTag player={result.player} /> が<br />
+                      <strong>{getMonster(result.defId).name}</strong> を仲間にした
+                    </p>
+                  </>
                 ) : (
                   <>
                     <p>
-                      {result.kind === 'timeout' ? '時間切れ' : '不正解'}… 正しい経路は
-                      「{describePattern(getMonster(result.defId).path)}」（{getMonster(result.defId).name}）
+                      正しい足取りは <strong>{describePattern(getMonster(result.defId).path)}</strong>
+                      <br />
+                      <small>{getMonster(result.defId).name}</small>
                     </p>
-                    <MovementCard screenPath={getMonster(result.defId).path} progress={animStep} size={120} className="feedback__card" />
+                    <MovementCard screenPath={getMonster(result.defId).path} progress={animStep} size={132} className="verdict__card" />
                   </>
                 )}
                 {result.grants && animDone && (
-                  <ul className="feedback__grants">
-                    <li>失敗が{cfg.maxCaptureFailures}回に達したため、ランダムに付与：</li>
+                  <ul className="verdict__grants">
+                    <li>失敗が{cfg.maxCaptureFailures}回に達した。魔獣が自ら仲間に加わる。</li>
                     {result.grants.map((g) => (
                       <li key={g.player}>
                         <PlayerTag player={g.player} /> ← {getMonster(g.defId).name}
@@ -231,14 +250,21 @@ export function CapturePhase({ state, dispatch }: Props) {
                   </ul>
                 )}
                 <button className="btn btn--primary" disabled={!animDone} onClick={() => dispatch({ type: 'ACK_CAPTURE_RESULT' })}>
-                  次へ <kbd>Enter</kbd>
+                  次へ <KeyHint k="Enter" />
                 </button>
               </div>
             )}
-          </div>
-          <TeamPanel player="P2" team={state.teams.P2} />
-        </aside>
-      </div>
-    </div>
+          </Tablet>
+          <Roster player="P2" entries={state.teams.P2.map((defId) => ({ defId }))} />
+        </>
+      }
+    >
+      <Board
+        size={cfg.boardSize}
+        renderCell={renderCell}
+        cellClass={(x, y) => (slotIndexAt(x, y) >= 0 ? 'is-slot' : '')}
+        overlay={overlay}
+      />
+    </Stage>
   );
 }

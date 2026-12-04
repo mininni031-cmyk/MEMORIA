@@ -42,7 +42,7 @@ export function Monster({
   if (faceDown) {
     return (
       <div className={cls} data-monster-id="hidden">
-        <div className="monster__back" aria-label="伏せ札"><span aria-hidden="true">✧</span></div>
+        <div className="monster__back" aria-label="伏せ札"><span aria-hidden="true" /></div>
       </div>
     );
   }
@@ -64,7 +64,7 @@ export function Monster({
             <span className="monster__rank">{def.rank}</span>
           </div>
         )}
-        {stunned && <span className="monster__stun" aria-label="行動不可">⏸</span>}
+        {stunned && <span className="monster__stun" aria-label="行動不可">封</span>}
       </div>
       {showName && <div className="monster__name">{def.name}</div>}
     </div>

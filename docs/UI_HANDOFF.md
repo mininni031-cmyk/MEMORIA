@@ -1,5 +1,12 @@
 # MEMORIA UI・素材 引き継ぎ資料（ChatGPT向け）
 
+> **2026-12-05 UI刷新**：画面は「古代遺跡の卓上ゲーム」テーマに作り直しました（キャラ素材はそのまま）。
+> 共通レイアウトは `Stage`（上：`Hud`、左右：`Roster`／`Tablet`、中央：`Board`）。記憶フェーズの「中央4マスの拡大」は廃止し、盤面を画面の高さいっぱいまで拡大しています。
+> 主なクラス：`.stage` `.hud` `.hud__plate` `.banner--p1|p2`（陣営バナー・捕獲スロット）`.board-frame`（盤の額縁）`.board-banner`（盤上の告知、`--clear`は盤を暗くしない）`.board-flash`（捕獲成功／不正解の演出）`.tablet`（羊皮紙の操作パネル）`.roster` `.unit`（陣営の魔獣一覧）`.curtain--p1|p2`（端末受け渡しの幕）`.title`（タイトル画面）。
+> フォントは Google Fonts の Cinzel（英字）・Shippori Mincho B1（見出し）・Zen Kaku Gothic New（本文）。色・寸法は `src/styles/tokens.css`。
+> 以下の §4 の旧クラス名（`.team-panel` `.panel` `.slot-zoom` など）は廃止済みです。
+
+
 この資料は、UIデザインとキャラクター・盤面素材を制作する担当者向けです。
 ゲームロジック（`src/engine/`）は触らずに、見た目だけを差し替えられる構造になっています。
 
