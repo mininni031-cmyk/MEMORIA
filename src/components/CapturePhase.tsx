@@ -11,6 +11,8 @@ import { Monster } from './Monster';
 import { MovementCard } from './MovementCard';
 import { monsterImage } from './assetRegistry';
 import { BoardBanner, Hud, KeyHint, PlayerTag, Roster, Stage, Tablet, TimerBar, roman, useCountdown } from './common';
+import { useMatchInfo } from '../hooks/useMatch';
+import { ONLINE_TIMING } from '../net/protocol';
 
 interface Props {
   state: GameState;
@@ -29,9 +31,15 @@ export function CapturePhase({ state, dispatch }: Props) {
   const [revealStarted, setRevealStarted] = useState(false);
   const [hiding, setHiding] = useState(false);
   const [animStep, setAnimStep] = useState(0);
+  const match = useMatchInfo();
+  const isLocal = match.mode.kind === 'local';
+  const myTurn = match.controls.includes(cap.currentPlayer);
 
   // ランクが変わったら準備画面に戻す
   useEffect(() => setRevealStarted(false), [cap.rank, state.matchNumber]);
+
+  // CPU・オンラインは両者そろって自動で記憶を始める
+  const leadLeft = useCountdown(ONLINE_TIMING.revealLeadSeconds, !isLocal && cap.stage === 'reveal' && !revealStarted, () => setRevealStarted(true), `${cap.rank}-${state.matchNumber}`);
 
   // 公開が終わって回答に入った直後：草むらに隠れて駆け回る演出
   const firstAnswer =
@@ -48,7 +56,13 @@ export function CapturePhase({ state, dispatch }: Props) {
   const answerLeft = useCountdown(
     cfg.answerSeconds,
     cap.stage === 'answer' && !hiding,
-    () => dispatch({ type: 'CAPTURE_TIMEOUT', player: cap.currentPlayer }),
+    () => {
+      // 自分の番なら時間切れを申告。相手の番は、相手が申告しないとき（切断など）だけ少し待って代わりに申告
+      if (myTurn) dispatch({ type: 'CAPTURE_TIMEOUT', player: cap.currentPlayer });
+      else if (match.mode.kind === 'online') {
+        window.setTimeout(() => dispatch({ type: 'CAPTURE_TIMEOUT', player: cap.currentPlayer }), ONLINE_TIMING.timeoutGraceSeconds * 1000);
+      }
+    },
     attemptKey,
   );
 
@@ -115,7 +129,7 @@ export function CapturePhase({ state, dispatch }: Props) {
     const here = { x, y };
     const cls: string[] = [];
     if (cap.stage === 'reveal' && slotIndexAt(here) >= 0) cls.push('is-slot');
-    if (cap.stage === 'answer' && !hiding && !isMiss(here)) cls.push('is-pickable');
+    if (cap.stage === 'answer' && !hiding && !isMiss(here) && myTurn) cls.push('is-pickable');
     if (caught) {
       const ri = route.findIndex((c) => sameCoord(c, here));
       if (ri >= 0 && ri < animStep) cls.push(ri === route.length - 1 ? 'is-landing' : 'is-route');
@@ -136,7 +150,7 @@ export function CapturePhase({ state, dispatch }: Props) {
       dispatch({ type: 'ACK_CAPTURE_RESULT' }); // 早送り
       return;
     }
-    if (cap.stage !== 'answer' || hiding || isMiss({ x, y })) return;
+    if (cap.stage !== 'answer' || hiding || isMiss({ x, y }) || !myTurn) return;
     dispatch({ type: 'SUBMIT_ANSWER', player: cap.currentPlayer, answer: { x, y } });
   };
 
@@ -144,7 +158,7 @@ export function CapturePhase({ state, dispatch }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
-      if (cap.stage === 'reveal' && !revealStarted) {
+      if (cap.stage === 'reveal' && !revealStarted && isLocal) {
         e.preventDefault();
         setRevealStarted(true);
       } else if (cap.stage === 'feedback' && animDone) {
@@ -166,7 +180,12 @@ export function CapturePhase({ state, dispatch }: Props) {
   } else if (cap.stage === 'answer' && hiding) {
     hudSub = '魔獣が草むらへ散っていく…';
   } else if (cap.stage === 'answer') {
-    hudSub = <><PlayerTag player={cap.currentPlayer} /> の番</>;
+    const who = match.labelOf(cap.currentPlayer);
+    hudSub = (
+      <>
+        <PlayerTag player={cap.currentPlayer} /> の番{who && <span className="hud__who">（{who === 'CPU' ? 'CPUが探し中…' : who === '相手' ? '相手が探し中…' : who}）</span>}
+      </>
+    );
     timer = <TimerBar left={answerLeft} total={cfg.answerSeconds} />;
   }
 
@@ -178,15 +197,15 @@ export function CapturePhase({ state, dispatch }: Props) {
         <span className="bb-kicker">RANK {roman(cap.rank)}</span>
         <h2 className="bb-title">記憶の儀</h2>
         <p>
-          中央の4体と、その足取りを{cfg.revealSeconds}秒で覚えよ。
-          <br />
-          魔獣は草むらに隠れ、足取りどおりに{cap.rank}マス進む。
-          <br />
-          欲しい魔獣がいる草むらを当てれば仲間になる。先攻 <PlayerTag player={cap.starter} />
+          中央の4体と足取りを{cfg.revealSeconds}秒で覚える。先攻 <PlayerTag player={cap.starter} />
         </p>
-        <button className="btn btn--primary btn--large" onClick={() => setRevealStarted(true)}>
-          記憶をはじめる <KeyHint k="Enter" />
-        </button>
+        {isLocal ? (
+          <button className="btn btn--primary btn--large" onClick={() => setRevealStarted(true)}>
+            記憶をはじめる <KeyHint k="Enter" />
+          </button>
+        ) : (
+          <span className="bb-count">{Math.max(1, Math.ceil(leadLeft))}</span>
+        )}
       </BoardBanner>
     );
   } else if (hiding) {
@@ -212,22 +231,11 @@ export function CapturePhase({ state, dispatch }: Props) {
       left={<Roster player="P1" entries={state.teams.P1.map((defId) => ({ defId }))} />}
       right={
         <>
-          <Tablet title={cap.stage === 'answer' ? '魔獣を探せ' : cap.stage === 'feedback' ? '審判' : '記憶の儀'} className="tablet--command">
-            {cap.stage === 'reveal' && (
-              <p className="tablet__lead">{revealStarted ? 'どの位置に、どの足取りの魔獣がいるかを覚えよ。' : '準備ができたら記憶をはじめる。'}</p>
-            )}
+          {cap.stage !== 'reveal' && (
+          <Tablet className="tablet--command">
 
             {cap.stage === 'answer' && (
               <div className="quarry">
-                <p className="tablet__lead">
-                  {hiding ? (
-                    '草むらに隠れて移動中…'
-                  ) : (
-                    <>
-                      <PlayerTag player={cap.currentPlayer} /> の番。欲しい魔獣が着地した草むらをクリック。
-                    </>
-                  )}
-                </p>
                 <p className="quarry__label">草むらに潜む魔獣</p>
                 <ul className="quarry__list">
                   {hidden.map((id) => {
@@ -280,10 +288,10 @@ export function CapturePhase({ state, dispatch }: Props) {
                 <button className={`btn btn--primary ${animDone ? 'is-auto' : ''}`} disabled={!animDone} onClick={() => dispatch({ type: 'ACK_CAPTURE_RESULT' })}>
                   次へ <KeyHint k="Enter" />
                 </button>
-                {animDone && <p className="hint">まもなく自動で次へ進む</p>}
               </div>
             )}
           </Tablet>
+          )}
           <Roster player="P2" entries={state.teams.P2.map((defId) => ({ defId }))} />
         </>
       }

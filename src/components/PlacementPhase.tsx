@@ -1,16 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Action, GameState, PlayerId } from '../types/game';
 import { getMonster } from '../data/monsters';
 import { describePattern } from '../engine/patterns';
 import { FLAG_ITEM, isDraftComplete, isInPlacementZone, itemAt, suggestPlacement } from '../engine/placement';
 import { Board, DND_TYPE } from './Board';
 import { Flag } from './Flag';
-import { Monster } from './Monster';
+import { FlipContext, Monster } from './Monster';
+import { useMatchInfo } from '../hooks/useMatch';
+import { applyAction } from '../engine/gameState';
 import { BoardBanner, Crest, Hud, KeyHint, PLAYER_NAME, PlayerTag, Roster, Stage, Tablet, roman } from './common';
 
 interface Props {
   state: GameState;
   dispatch: (a: Action) => boolean;
+  /** まとめて送る（オンラインの布陣確定） */
+  dispatchMany?: (as: Action[]) => void;
 }
 
 /** 端末受け渡し（相手の配置を隠す幕） */
@@ -32,10 +36,12 @@ export function Handoff({ player, title, lines, action, onGo }: { player: Player
   );
 }
 
-export function PlacementPhase({ state, dispatch }: Props) {
+function PlacementBoard({ state, dispatch, waiting }: Props & { waiting?: string | null }) {
   const pl = state.placement!;
   const cfg = state.config;
   const player = pl.current;
+  const match = useMatchInfo();
+  const flip = match.viewer === 'P2';
   const [selected, setSelected] = useState<string>(FLAG_ITEM);
 
   useEffect(() => setSelected(FLAG_ITEM), [player, pl.stage]);
@@ -43,7 +49,7 @@ export function PlacementPhase({ state, dispatch }: Props) {
   // キーボード操作：0=旗 / 1〜5=ランクのモンスター / Enter=開始・確定・バトル開始
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat) return;
+      if (e.repeat || waiting) return;
       if (e.key === 'Enter') {
         e.preventDefault();
         if (pl.stage === 'handoff') dispatch({ type: 'START_PLACING', player: pl.current });
@@ -59,7 +65,7 @@ export function PlacementPhase({ state, dispatch }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  if (pl.stage === 'handoff') {
+  if (pl.stage === 'handoff' && match.mode.kind === 'local') {
     return (
       <Handoff
         player={player}
@@ -75,6 +81,7 @@ export function PlacementPhase({ state, dispatch }: Props) {
   }
 
   const reveal = pl.stage === 'reveal';
+  // CPU・オンライン：相手の布陣中・確定後の待ち
   const visible: PlayerId[] = reveal ? ['P1', 'P2'] : [player];
   const draft = pl.drafts[player];
 
@@ -205,6 +212,7 @@ export function PlacementPhase({ state, dispatch }: Props) {
   const rosterOf = (p: PlayerId) => <Roster player={p} entries={state.teams[p].map((defId) => ({ defId }))} />;
 
   return (
+    <FlipContext.Provider value={flip}>
     <Stage
       phase="placement"
       hud={
@@ -218,11 +226,8 @@ export function PlacementPhase({ state, dispatch }: Props) {
       left={reveal ? rosterOf('P1') : palette}
       right={
         <>
-          {!reveal && (
-            <Tablet title="布陣の指示" className="tablet--command">
-              <p className="tablet__lead">
-                左の一覧から駒を光っている自陣のマスへドラッグ（選んでからクリックでも置ける）。置いた駒はドラッグで置き直し、右クリックで外せる。
-              </p>
+          {!reveal && !waiting && (
+            <Tablet className="tablet--command">
               <div className="actions actions--stack">
                 <button className="btn" disabled={!placedPos(selected)} onClick={() => dispatch({ type: 'REMOVE_ITEM', player, item: selected })}>
                   選択中の駒を外す
@@ -234,7 +239,6 @@ export function PlacementPhase({ state, dispatch }: Props) {
                   布陣を確定 <KeyHint k="Enter" />
                 </button>
               </div>
-              <p className="hint">0＝旗、1〜5＝ランクで駒を選択</p>
             </Tablet>
           )}
           {reveal ? rosterOf('P2') : rosterOf(player === 'P1' ? 'P2' : 'P1')}
@@ -244,23 +248,110 @@ export function PlacementPhase({ state, dispatch }: Props) {
       <Board
         size={cfg.boardSize}
         renderCell={renderCell}
-        onCellClick={reveal ? undefined : onCell}
-        onCellDrop={reveal ? undefined : onDrop}
-        onCellContextMenu={reveal ? undefined : onRightClick}
-        cellClass={(x, y) => (!reveal && isInPlacementZone(player, { x, y }, cfg) ? 'is-zone' : '')}
+        flip={flip}
+        onCellClick={reveal || waiting ? undefined : onCell}
+        onCellDrop={reveal || waiting ? undefined : onDrop}
+        onCellContextMenu={reveal || waiting ? undefined : onRightClick}
+        cellClass={(x, y) => (!reveal && !waiting && isInPlacementZone(player, { x, y }, cfg) ? 'is-zone' : '')}
         overlay={
-          reveal ? (
+          waiting ? (
+            <BoardBanner at="clear">
+              <h2 className="bb-title">{waiting}</h2>
+            </BoardBanner>
+          ) : reveal ? (
             <BoardBanner at="clear">
               <span className="bb-kicker">FORMATION REVEALED</span>
               <h2 className="bb-title">両軍、布陣完了</h2>
               <p>先攻は <PlayerTag player={cfg.battleFirstPlayer} />。相手の旗を目指せ。</p>
-              <button className="btn btn--primary btn--large" onClick={() => dispatch({ type: 'START_BATTLE' })}>
-                戦闘開始 <KeyHint k="Enter" />
-              </button>
+              {match.mode.kind === 'local' ? (
+                <button className="btn btn--primary btn--large" onClick={() => dispatch({ type: 'START_BATTLE' })}>
+                  戦闘開始 <KeyHint k="Enter" />
+                </button>
+              ) : (
+                <span className="bb-note">まもなく戦闘開始</span>
+              )}
             </BoardBanner>
           ) : null
         }
       />
     </Stage>
+    </FlipContext.Provider>
   );
+}
+
+/**
+ * 布陣フェーズの入口。
+ * - 同じPC：交互に配置（受け渡し画面あり）
+ * - CPU：自分の番だけ配置。CPUは一瞬で置く
+ * - オンライン：両者同時に手元で配置し、確定したら自分の番にまとめて送る
+ */
+export function PlacementPhase({ state, dispatch, dispatchMany }: Props) {
+  const match = useMatchInfo();
+  const pl = state.placement!;
+  const kind = match.mode.kind;
+  const me = match.controls[0];
+
+  // ---- オンライン：手元の下書き ----
+  const [shadow, setShadow] = useState<GameState | null>(null);
+  const [submitted, setSubmitted] = useState<Action[] | null>(null);
+  const [sent, setSent] = useState(false);
+  useEffect(() => {
+    setShadow(null);
+    setSubmitted(null);
+    setSent(false);
+  }, [state.matchNumber]);
+  const base = useMemo<GameState | null>(() => {
+    if (kind !== 'online' || pl.stage === 'reveal') return null;
+    return { ...state, placement: { ...pl, current: me, stage: 'placing', confirmed: { ...pl.confirmed, [me]: false } } };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, me, pl.stage === 'reveal', state.matchNumber]);
+  const local = shadow ?? base;
+  // 1回の操作で複数手（おまかせ配置など）を続けて適用するため、最新の下書きを ref でも持つ
+  const localRef = useRef(local);
+  localRef.current = local;
+
+  // 自分の番が来たら、確定済みの下書きを送る
+  useEffect(() => {
+    if (kind !== 'online' || !submitted || sent || !dispatchMany) return;
+    if (pl.current !== me || pl.confirmed[me]) return;
+    const acts: Action[] = [];
+    if (pl.stage === 'handoff') acts.push({ type: 'START_PLACING', player: me });
+    acts.push(...submitted);
+    dispatchMany(acts);
+    setSent(true);
+  }, [kind, submitted, sent, pl.current, pl.stage, pl.confirmed, me, dispatchMany]);
+
+  if (kind === 'online' && local && pl.stage !== 'reveal') {
+    const shadowDispatch = (a: Action): boolean => {
+      if (submitted) return false;
+      try {
+        const cur = localRef.current!;
+        if (a.type === 'CONFIRM_PLACEMENT') {
+          const d = cur.placement!.drafts[me];
+          if (!isDraftComplete(d)) return false;
+          const acts: Action[] = [];
+          if (d.flag) acts.push({ type: 'PLACE_ITEM', player: me, item: FLAG_ITEM, pos: d.flag });
+          for (const [id, pos] of Object.entries(d.monsters)) if (pos) acts.push({ type: 'PLACE_ITEM', player: me, item: id, pos });
+          acts.push({ type: 'CONFIRM_PLACEMENT', player: me });
+          setSubmitted(acts);
+          return true;
+        }
+        const next = applyAction(cur, a);
+        localRef.current = next;
+        setShadow(next);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    return <PlacementBoard state={local} dispatch={shadowDispatch} waiting={submitted ? '相手の布陣を待っています…' : null} />;
+  }
+
+  if (kind === 'cpu' && pl.stage !== 'reveal' && pl.current !== 'P1') {
+    return <PlacementBoard state={{ ...state, placement: { ...pl, current: 'P1', stage: 'placing' } }} dispatch={() => false} waiting="CPUが布陣中…" />;
+  }
+  if (kind === 'cpu' && pl.stage === 'handoff') {
+    return <PlacementBoard state={{ ...state, placement: { ...pl, stage: 'placing' } }} dispatch={() => false} waiting=" " />;
+  }
+  return <PlacementBoard state={state} dispatch={dispatch} />;
 }

@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react';
 import type { PlayerId } from '../types/game';
 import { getMonster } from '../data/monsters';
 import { toScreenPath } from '../engine/movement';
@@ -18,6 +19,9 @@ export interface MonsterProps {
   showName?: boolean;
 }
 
+/** 盤を上下反転して見ているとき true（紅の陣側から見るオンライン対戦） */
+export const FlipContext = createContext(false);
+
 /**
  * モンスター表示。画像が無い場合は仮の図形（所有者色の丸＋ランク＋前方向マーカー）。
  * 前方向：P1=上、P2=下（P2はカードも180度回転済みの絶対方向で描画）
@@ -33,7 +37,10 @@ export function Monster({
   showName = false,
 }: MonsterProps) {
   const def = getMonster(defId);
-  const viewOwner: PlayerId = owner ?? 'P1';
+  const flipped = useContext(FlipContext);
+  const realOwner: PlayerId = owner ?? 'P1';
+  // 反転表示では、向き・カードも画面に合わせて180度回す
+  const viewOwner: PlayerId = flipped ? (realOwner === 'P1' ? 'P2' : 'P1') : realOwner;
   const ownerClass = owner ? `monster--${owner.toLowerCase()}` : 'monster--neutral';
   const cls = ['monster', `monster--${variant}`, ownerClass, selected && 'is-selected', stunned && 'is-stunned', faceDown && 'is-facedown']
     .filter(Boolean)

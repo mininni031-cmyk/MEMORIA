@@ -5,11 +5,11 @@ import { UI_TIMING } from '../data/gameConfig';
 import { BLOCK_REASON_TEXT, evaluateMove, isFlagProtected, legalMoves, type MoveEvaluation } from '../engine/collision';
 import { mustPass } from '../engine/battle';
 import { sameCoord } from '../engine/movement';
-import { describePattern } from '../engine/patterns';
 import { Board } from './Board';
 import { Flag } from './Flag';
-import { Monster } from './Monster';
-import { Hud, KeyHint, PlayerTag, Roster, Stage, Tablet, roman } from './common';
+import { FlipContext, Monster } from './Monster';
+import { useMatchInfo } from '../hooks/useMatch';
+import { BoardBanner, Hud, KeyHint, PlayerTag, Roster, Stage } from './common';
 
 interface Props {
   state: GameState;
@@ -30,6 +30,10 @@ interface Anim {
   /** 交換される敵が背負っている魔獣 */
   swapRiderUid?: string;
   from: Coord;
+  /** 相手（CPU・オンライン）の手を再生中 */
+  remote?: boolean;
+  /** 確定を送信済み（オンラインでサーバーの確定待ち） */
+  done?: boolean;
 }
 
 interface MoveOption {
@@ -45,11 +49,23 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
   const [selected, setSelected] = useState<string | null>(null);
   const [anim, setAnim] = useState<Anim | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
+  const match = useMatchInfo();
+  // この画面で今操作できるか（CPU・相手の手番や再生中は不可）
+  const canAct = !readOnly && match.controls.includes(b.current) && !match.incoming;
+  const flip = match.viewer === 'P2';
 
   useEffect(() => {
     setSelected(null);
     setHovered(null);
-  }, [b.current, b.turnCount]);
+    setAnim(null);
+  }, [b.current, b.turnCount, match.rejectTick]);
+
+  // 確定待ちのまま戻ってこない（通信の取りこぼし）ときは仮表示を戻す
+  useEffect(() => {
+    if (!anim?.done) return;
+    const t = window.setTimeout(() => setAnim(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [anim?.done]);
 
   const pieceOf = (uid: string | null | undefined) => (uid ? b.pieces.find((p) => p.uid === uid) ?? null : null);
   const name = (uid?: string | null) => {
@@ -58,7 +74,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
   };
 
   // 手番側で今動ける駒（足元を光らせる）
-  const movable = useMemo(() => (readOnly ? new Set<string>() : new Set(legalMoves(b, b.current, cfg))), [b, cfg, readOnly]);
+  const movable = useMemo(() => (!canAct ? new Set<string>() : new Set(legalMoves(b, b.current, cfg))), [b, cfg, canAct]);
 
   // 選択中を優先し、未選択ならマウスホバー中の自駒をプレビュー
   const previewUid = selected ?? hovered;
@@ -76,20 +92,42 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
   const primary = options[0] ?? null;
   const alt = options[1] && options[1].ev.legal ? options[1] : null;
   const passRequired = !readOnly && mustPass(state);
+  const isLocal = match.mode.kind === 'local';
 
   // 移動アニメーション：1マスずつ進め、終了後に MOVE を確定して手番を渡す
   useEffect(() => {
-    if (!anim) return;
+    if (!anim || anim.done) return;
     if (anim.step >= anim.route.length - 1) {
       const t = window.setTimeout(() => {
-        dispatch({ type: 'MOVE', player: b.current, uid: anim.uid });
-        setAnim(null);
+        if (anim.remote) {
+          match.onIncomingDone();
+          setAnim(null);
+          return;
+        }
+        // 同じPC・CPU戦はその場で確定。オンラインは確定が戻るまで最後の位置で待つ
+        if (dispatch({ type: 'MOVE', player: b.current, uid: anim.uid })) setAnim({ ...anim, done: true });
+        else setAnim(null);
       }, UI_TIMING.moveStepMs);
       return () => window.clearTimeout(t);
     }
     const t = window.setTimeout(() => setAnim({ ...anim, step: anim.step + 1 }), UI_TIMING.moveStepMs);
     return () => window.clearTimeout(t);
-  }, [anim, b.current, dispatch]);
+  }, [anim, b.current, dispatch, match]);
+
+  // 相手の手：盤上で1マスずつ動かしてから確定する
+  useEffect(() => {
+    const a = match.incoming;
+    if (!a || a.type !== 'MOVE') return;
+    const ev = evaluateMove(b, a.uid, cfg);
+    const piece = pieceOf(a.uid);
+    if (!ev.legal || !piece) {
+      match.onIncomingDone();
+      return;
+    }
+    setSelected(null);
+    setAnim({ uid: a.uid, route: ev.route, step: -1, swapUid: ev.swapWith?.uid, swapRiderUid: ev.swapWith?.carrying ?? undefined, riderUid: ev.rider?.uid, from: piece.pos, remote: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [match.incoming]);
 
   const piecePos = (p: MonsterPiece): Coord => {
     if (!anim) return p.pos;
@@ -99,7 +137,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
   };
 
   const startMove = (opt: MoveOption | null) => {
-    if (!opt || !opt.ev.legal || anim) return;
+    if (!opt || !opt.ev.legal || anim || !canAct) return;
     const piece = pieceOf(opt.uid)!;
     setAnim({
       uid: opt.uid,
@@ -128,7 +166,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
     const stacked = ps.length > 1;
     for (const p of ps) {
       const isRider = stacked && !!p.ridingOn && ps.some((q) => q.uid === p.ridingOn);
-      const mine = !readOnly && !anim && p.owner === b.current;
+      const mine = canAct && !anim && p.owner === b.current;
       const cls = [
         'piece-wrap',
         p.uid === anim?.uid && 'is-moving',
@@ -165,7 +203,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
     if (primary?.ev.blockedAt && sameCoord(primary.ev.blockedAt, here) && !anim) cls.push('is-blocked');
     const lm = b.lastMove;
     if (!anim && lm?.route && sameCoord(lm.route[lm.route.length - 1], here)) cls.push('is-last');
-    if (!readOnly && !anim && ownAt(here).length > 0) cls.push('is-own');
+    if (canAct && !anim && ownAt(here).length > 0) cls.push('is-own');
     if (selected && !anim) {
       const target = options.find((o) => o.ev.legal && sameCoord(o.ev.route[o.ev.route.length - 1], here));
       if (target) cls.push('is-target');
@@ -183,7 +221,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
 
   // クリック：光っている着地点ならその動きを実行。自分の駒なら選択（もう一度押すと解除）
   const onCell = (x: number, y: number) => {
-    if (readOnly || anim) return;
+    if (!canAct || anim) return;
     const here = { x, y };
     if (selected) {
       const target = options.find((o) => o.ev.legal && sameCoord(o.ev.route[o.ev.route.length - 1], here));
@@ -202,14 +240,14 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
   };
 
   const onHover = (cell: Coord | null) => {
-    if (readOnly || anim) return;
+    if (!canAct || anim) return;
     const own = cell ? ownAt(cell) : [];
     setHovered(own.length ? own[0].uid : null);
   };
 
   // キーボード：1〜5=ランクで自駒を選択 / Enter=進軍（背負いの組は先に表示した動き）・パス / Esc=やめる
   useEffect(() => {
-    if (readOnly) return;
+    if (!canAct) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || anim) return;
       if (/^[1-9]$/.test(e.key)) {
@@ -219,7 +257,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
         setSelected(null);
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        if (passRequired) dispatch({ type: 'PASS', player: b.current });
+        if (passRequired && isLocal) dispatch({ type: 'PASS', player: b.current });
         else if (selected) startMove(primary?.ev.legal ? primary : alt);
       }
     };
@@ -227,26 +265,11 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const outcomeText = (opt: MoveOption) => {
-    const ev = opt.ev;
-    const prefix = opt.kind === 'dismount' ? `${name(pieceOf(opt.uid)?.ridingOn)}から降りて、` : opt.kind === 'carrying' ? `${name(ev.rider?.uid)}を背負ったまま、` : '';
-    if (!ev.legal) return ev.reason ? BLOCK_REASON_TEXT[ev.reason] : '動けない';
-    return (
-      prefix +
-      (ev.outcome === 'swap'
-        ? `敵「${getMonster(ev.swapWith!.defId).name}」と位置交換（相手は次ターン行動不可）`
-        : ev.outcome === 'win'
-          ? '敵の旗を奪取して勝利'
-          : ev.outcome === 'carry'
-            ? `味方「${getMonster(ev.carryTarget!.defId).name}」を背負う`
-            : '空きマスへ移動')
-    );
-  };
-  const optionLabel = (opt: MoveOption) =>
-    opt.kind === 'carrying' ? '背負ったまま進む' : opt.kind === 'dismount' ? `${name(opt.uid)}が降りる` : '進軍';
+  // 選んだ魔獣が動けないときだけ、理由を盤の下に短く出す
+  const blockedText = selected && primary && !primary.ev.legal && !alt ? (primary.ev.reason ? BLOCK_REASON_TEXT[primary.ev.reason] : '動けない') : null;
 
   const rosterFor = (owner: 'P1' | 'P2') => {
-    const active = !readOnly && b.current === owner && !anim;
+    const active = canAct && b.current === owner && !anim;
     const entries = b.pieces
       .filter((p) => p.owner === owner)
       .map((p) => {
@@ -275,6 +298,22 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
   };
 
   const protectedFlag = isFlagProtected(b, cfg);
+  const turnWho = match.labelOf(b.current) === 'CPU' && !canAct && !readOnly ? 'CPUが考え中…' : match.labelOf(b.current) === '相手' ? '相手が考え中…' : match.labelOf(b.current);
+  let boardOverlay: ReactNode = overlay;
+  if (!overlay && passRequired && canAct) {
+    boardOverlay = isLocal ? (
+      <BoardBanner at="clear">
+        <h2 className="bb-title">動かせる魔獣がいない</h2>
+        <button className="btn btn--primary btn--large" onClick={() => dispatch({ type: 'PASS', player: b.current })}>
+          パス <KeyHint k="Enter" />
+        </button>
+      </BoardBanner>
+    ) : (
+      <div className="board-chip">動かせる魔獣がいないためパス</div>
+    );
+  } else if (!overlay && blockedText) {
+    boardOverlay = <div className="board-chip board-chip--bad">{blockedText}</div>;
+  }
   const lastNote = b.lastMove?.pass
     ? `${b.lastMove.player} はパスした`
     : b.lastMove?.outcome === 'swap'
@@ -282,6 +321,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
       : null;
 
   return (
+    <FlipContext.Provider value={flip}>
     <Stage
       phase={readOnly ? 'result' : 'battle'}
       hud={
@@ -289,69 +329,14 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
           teams={state.teams}
           active={readOnly ? null : b.current}
           title={<>TURN {Math.min(b.turnCount + (readOnly ? 0 : 1), cfg.maxBattleTurns)}<span className="hud__count">/ {cfg.maxBattleTurns}</span></>}
-          sub={readOnly ? '対局終了' : <><PlayerTag player={b.current} /> の手番</>}
+          sub={readOnly ? '対局終了' : <><PlayerTag player={b.current} /> の手番{turnWho && <span className="hud__who">（{turnWho}）</span>}</>}
         >
           {!readOnly && protectedFlag && <div className="hud__note">両者の初手が終わるまで旗は奪えない</div>}
           {!readOnly && !protectedFlag && lastNote && <div className="hud__note">{lastNote}</div>}
         </Hud>
       }
       left={rosterFor('P1')}
-      right={
-        <>
-          {!readOnly && (
-            <Tablet title="号令" className="tablet--command">
-              {passRequired ? (
-                <>
-                  <p className="tablet__lead">
-                    <PlayerTag player={b.current} /> は動かせる魔獣がいない。手番をパスする。
-                  </p>
-                  <div className="actions">
-                    <button className="btn btn--primary" onClick={() => dispatch({ type: 'PASS', player: b.current })}>
-                      パス <KeyHint k="Enter" />
-                    </button>
-                  </div>
-                </>
-              ) : selPiece ? (
-                <>
-                  <div className="order">
-                    <Monster defId={selPiece.defId} owner={selPiece.owner} variant="panel" showCard />
-                    <div>
-                      <strong className="order__name">{getMonster(selPiece.defId).name}</strong>
-                      <span className="order__path">
-                        RANK {roman(getMonster(selPiece.defId).rank)}・{describePattern(getMonster(selPiece.defId).path)}
-                      </span>
-                    </div>
-                  </div>
-                  {options.map((opt, k) => (
-                    <div key={opt.uid} className={`order__opt ${k === 1 ? 'is-alt' : ''}`}>
-                      <p className={`order__result ${opt.ev.legal ? 'is-ok' : 'is-ng'} ${opt.ev.outcome === 'win' && opt.ev.legal ? 'is-win' : ''}`}>
-                        {options.length > 1 && <span className="order__swatch" aria-hidden="true" />}
-                        {outcomeText(opt)}
-                      </p>
-                      {selected && opt.ev.legal && (
-                        <button className={`btn ${k === 0 ? 'btn--primary' : ''}`} onClick={() => startMove(opt)} disabled={!!anim}>
-                          {optionLabel(opt)} {k === 0 && <KeyHint k="Enter" />}
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  <p className="hint">
-                    {selected ? '光った着地点をクリックしても進軍できる。右クリック・Escでやめる。' : 'クリックで選択'}
-                  </p>
-                </>
-              ) : (
-                <p className="tablet__lead">
-                  光っている魔獣が今動ける。マウスを乗せると足取りと着地点が見え、クリックで選択。
-                  <br />
-                  味方の上に着地すると背負える。
-                </p>
-              )}
-              <p className="hint">1〜5＝ランクで選択 / Enter＝進軍 / Esc＝やめる</p>
-            </Tablet>
-          )}
-          {rosterFor('P2')}
-        </>
-      }
+      right={rosterFor('P2')}
     >
       <Board
         size={cfg.boardSize}
@@ -361,8 +346,10 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
         onCellContextMenu={readOnly ? undefined : () => setSelected(null)}
         onCellHover={readOnly ? undefined : onHover}
         cellBadge={cellBadge}
-        overlay={overlay}
+        overlay={boardOverlay}
+        flip={flip}
       />
     </Stage>
+    </FlipContext.Provider>
   );
 }

@@ -4,6 +4,7 @@ import { getMonster } from '../data/monsters';
 import { describePattern } from '../engine/patterns';
 import { monsterImage } from './assetRegistry';
 import { Monster } from './Monster';
+import { useMatchInfo } from '../hooks/useMatch';
 
 export const PLAYER_LABEL: Record<PlayerId, string> = { P1: 'P1', P2: 'P2' };
 export const PLAYER_NAME: Record<PlayerId, string> = { P1: '青の陣', P2: '紅の陣' };
@@ -113,11 +114,15 @@ export function Hud({
 
 function PlayerBanner({ player, team, active }: { player: PlayerId; team: string[]; active: boolean }) {
   const byRank = [1, 2, 3, 4, 5].map((r) => team.find((id) => getMonster(id).rank === r) ?? null);
+  const who = useMatchInfo().labelOf(player);
   return (
     <div className={`banner banner--${player.toLowerCase()} ${active ? 'is-active' : ''}`}>
       <Crest player={player} size={44} />
       <div className="banner__text">
-        <span className="banner__label">PLAYER {player === 'P1' ? 1 : 2}</span>
+        <span className="banner__label">
+          PLAYER {player === 'P1' ? 1 : 2}
+          {who && <em className="banner__who">{who}</em>}
+        </span>
         <strong className="banner__name">{PLAYER_NAME[player]}</strong>
       </div>
       <ol className="banner__slots" aria-label="捕獲済み">

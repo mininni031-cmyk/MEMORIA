@@ -1,36 +1,92 @@
+import { useCallback, useEffect, useState } from 'react';
 import { Flag } from './components/Flag';
-import { TitleScreen } from './components/TitleScreen';
+import { TitleScreen, type MenuChoice } from './components/TitleScreen';
+import { OnlineLobby, RoomWaiting } from './components/OnlineLobby';
 import { ScaledViewport } from './components/ScaledViewport';
-import { useEffect } from 'react';
-import { useGame } from './hooks/useGame';
+import { MatchContext, useMatch, type MatchMode } from './hooks/useMatch';
 import { CapturePhase } from './components/CapturePhase';
 import { PlacementPhase } from './components/PlacementPhase';
 import { BattlePhase } from './components/BattlePhase';
 import { ResultScreen } from './components/ResultScreen';
 import { BoardBanner, ErrorToast, Hud, KeyHint, Roster, Stage } from './components/common';
+import { GAME_CONFIG } from './data/gameConfig';
+import { isValidCode, normalizeCode } from './net/protocol';
+
+type Screen = { kind: 'menu' } | { kind: 'lobby' } | { kind: 'match'; mode: MatchMode; id: number };
+
+/** URL の ?room=合言葉 で招待された部屋に直接入る */
+function initialScreen(): Screen {
+  const code = normalizeCode(new URLSearchParams(window.location.search).get('room') ?? '');
+  return isValidCode(code) ? { kind: 'match', mode: { kind: 'online', code }, id: 0 } : { kind: 'menu' };
+}
 
 export default function App() {
-  const { state, dispatch, error, clearError } = useGame();
+  const [screen, setScreen] = useState<Screen>(initialScreen);
+  const toMenu = useCallback(() => {
+    if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
+    setScreen({ kind: 'menu' });
+  }, []);
 
-  // タイトル・編成完了画面は Enter で進む（PC向け）
+  // オンライン対戦中は URL に合言葉を入れておく（再読み込みしても同じ席に戻れる）
   useEffect(() => {
+    if (screen.kind === 'match' && screen.mode.kind === 'online') {
+      window.history.replaceState(null, '', `?room=${screen.mode.code}`);
+    }
+  }, [screen]);
+
+  const choose = useCallback((c: MenuChoice) => {
+    if (c.kind === 'online') setScreen({ kind: 'lobby' });
+    else setScreen({ kind: 'match', mode: c.kind === 'cpu' ? { kind: 'cpu', level: c.level } : { kind: 'local' }, id: Date.now() });
+  }, []);
+
+  let content;
+  if (screen.kind === 'menu') {
+    content = <TitleScreen reveal={GAME_CONFIG.revealSeconds} answer={GAME_CONFIG.answerSeconds} onChoose={choose} />;
+  } else if (screen.kind === 'lobby') {
+    content = <OnlineLobby onJoin={(code) => setScreen({ kind: 'match', mode: { kind: 'online', code }, id: Date.now() })} onBack={toMenu} />;
+  } else {
+    // メニューから選ぶたびに対局をまっさらに作り直す
+    content = <Match key={screen.id} mode={screen.mode} onLeave={toMenu} />;
+  }
+
+  return (
+    <div
+      className="app"
+      // クリック後にボタンへフォーカスが残ると Enter キーで二重に押されるため外す
+      onMouseUp={(e) => (e.target as HTMLElement).closest('button')?.blur()}
+    >
+      <ScaledViewport>{content}</ScaledViewport>
+    </div>
+  );
+}
+
+function Match({ mode, onLeave }: { mode: MatchMode; onLeave: () => void }) {
+  const { state, dispatch, dispatchMany, error, clearError, info } = useMatch(mode, onLeave);
+  const isLocal = mode.kind === 'local';
+
+  // 同じPC：すぐ開始。編成完了画面は Enter で進む
+  useEffect(() => {
+    if (isLocal && state.phase === 'title') dispatch({ type: 'START_GAME' });
+  }, [isLocal, state.phase, dispatch]);
+  useEffect(() => {
+    if (!isLocal) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter' || e.repeat) return;
-      if (state.phase === 'title' || state.phase === 'teamComplete') e.preventDefault();
-      if (state.phase === 'title') dispatch({ type: 'START_GAME' });
-      else if (state.phase === 'teamComplete') dispatch({ type: 'BEGIN_PLACEMENT' });
+      if (e.key !== 'Enter' || e.repeat || state.phase !== 'teamComplete') return;
+      e.preventDefault();
+      dispatch({ type: 'BEGIN_PLACEMENT' });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [state.phase, dispatch]);
+  }, [isLocal, state.phase, dispatch]);
+
+  if (info.online && info.online.stage !== 'playing') {
+    return <RoomWaiting info={info.online} onLeave={info.leave} />;
+  }
 
   let content;
   switch (state.phase) {
     case 'title':
-      content = (
-        <TitleScreen reveal={state.config.revealSeconds} answer={state.config.answerSeconds}
-          start={() => dispatch({ type: 'START_GAME' })} />
-      );
+      content = null;
       break;
     case 'capture':
       content = <CapturePhase state={state} dispatch={dispatch} />;
@@ -51,17 +107,20 @@ export default function App() {
               </div>
               <span className="bb-kicker">NEXT · FORMATION</span>
               <h2 className="bb-title">旗と魔獣を布陣せよ</h2>
-              <p>先に青の陣、続いて紅の陣が自陣に駒を置く。</p>
-              <button className="btn btn--primary btn--large" onClick={() => dispatch({ type: 'BEGIN_PLACEMENT' })}>
-                布陣へ進む <KeyHint k="Enter" />
-              </button>
+              {isLocal ? (
+                <button className="btn btn--primary btn--large" onClick={() => dispatch({ type: 'BEGIN_PLACEMENT' })}>
+                  布陣へ進む <KeyHint k="Enter" />
+                </button>
+              ) : (
+                <span className="bb-note">まもなく布陣</span>
+              )}
             </BoardBanner>
           </div>
         </Stage>
       );
       break;
     case 'placement':
-      content = <PlacementPhase state={state} dispatch={dispatch} />;
+      content = <PlacementPhase state={state} dispatch={dispatch} dispatchMany={dispatchMany} />;
       break;
     case 'battle':
       content = <BattlePhase state={state} dispatch={dispatch} />;
@@ -71,17 +130,21 @@ export default function App() {
       break;
   }
 
+  const o = info.online;
   return (
-    <div
-      className="app"
-      data-phase={state.phase}
-      // クリック後にボタンへフォーカスが残ると Enter キーで二重に押されるため外す
-      onMouseUp={(e) => (e.target as HTMLElement).closest('button')?.blur()}
-    >
-      <ScaledViewport>
+    <MatchContext.Provider value={info}>
+      <div className="match" data-phase={state.phase}>
         {content}
+        <button className="match__quit" onClick={info.leave} title="メニューへ戻る">
+          メニュー
+        </button>
+        {o && (!o.peerOnline || o.status !== 'open') && state.phase !== 'result' && (
+          <div className="netbar" role="status">
+            {o.status !== 'open' ? 'サーバーに再接続しています…' : '相手の接続が切れました。戻るのを待っています…'}
+          </div>
+        )}
         <ErrorToast message={error} onClose={clearError} />
-      </ScaledViewport>
-    </div>
+      </div>
+    </MatchContext.Provider>
   );
 }

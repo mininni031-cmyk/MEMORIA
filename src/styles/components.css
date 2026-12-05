@@ -602,3 +602,131 @@
 .btn.is-auto::after { content: ''; position: absolute; left: 10px; bottom: 5px; height: 2px; background: var(--gold-hi); animation: auto-bar 1.5s linear forwards; }
 @keyframes auto-bar { from { width: 0; } to { width: calc(100% - 20px); } }
 .drag-piece { position: absolute; inset: 0; }
+
+/* ============================================================
+   2026-12-05 追加：CPU・オンライン対戦
+   ============================================================ */
+.btn--ghost {
+  background: linear-gradient(rgba(58, 47, 32, 0.9), rgba(30, 24, 16, 0.9));
+  box-shadow: inset 0 0 0 1px rgba(210, 173, 98, 0.55), inset 0 -3px 0 rgba(0, 0, 0, 0.35);
+}
+
+/* タイトルのメニュー */
+.menu { margin-top: 34px; display: flex; flex-direction: column; align-items: stretch; gap: 14px; width: 440px; }
+.menu .btn--title { width: 100%; }
+.menu__row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: stretch; }
+.menu__row .btn--title { width: auto; }
+.seg { display: flex; flex-direction: column; gap: 4px; }
+.seg__btn {
+  flex: 1;
+  min-width: 84px;
+  border: 1px solid rgba(210, 173, 98, 0.45);
+  background: rgba(20, 25, 24, 0.85);
+  color: var(--text-dim);
+  font: 700 14px var(--font-display);
+  letter-spacing: 0.12em;
+  cursor: pointer;
+}
+.seg__btn.is-on { background: linear-gradient(#3fa37a, #1a5238); color: var(--parch); border-color: var(--gold); }
+
+/* オンラインの入口・待合 */
+.lobby { position: relative; height: 100%; display: grid; place-items: center start; overflow: hidden; }
+.lobby__panel {
+  position: relative;
+  margin-left: clamp(48px, 7vw, 120px);
+  width: 460px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+.lobby__panel .brand { width: 300px; filter: brightness(0) invert(0.92) sepia(0.4) drop-shadow(0 3px 0 rgba(0, 0, 0, 0.6)); }
+.lobby__title { margin: 6px 0 4px; font: 800 30px var(--font-display); letter-spacing: 0.2em; color: var(--gold-hi); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6); }
+.lobby__text { margin: 0; color: var(--text); }
+.lobby__join { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+.lobby__input {
+  height: 48px;
+  padding: 0 16px;
+  border: 1px solid rgba(210, 173, 98, 0.6);
+  background: rgba(14, 17, 16, 0.85);
+  color: var(--parch);
+  font: 700 22px var(--font-latin);
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
+}
+.lobby__input::placeholder { font: 500 15px var(--font-body); letter-spacing: 0.08em; color: var(--text-dim); }
+.lobby__code {
+  padding: 14px 0;
+  text-align: center;
+  font: 700 54px var(--font-latin);
+  letter-spacing: 0.4em;
+  color: var(--gold-hi);
+  background: rgba(14, 17, 16, 0.85);
+  border: 1px solid rgba(210, 173, 98, 0.6);
+  user-select: all;
+}
+.lobby__error { margin: 0; color: var(--ng); }
+.lobby__wait { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; color: var(--text); }
+.lobby__back { align-self: flex-start; margin-top: 8px; background: none; border: 0; color: var(--text-dim); font: 700 15px var(--font-body); cursor: pointer; padding: 4px 0; }
+.lobby__back:hover { color: var(--gold-hi); }
+.spinner {
+  width: 34px;
+  height: 34px;
+  border: 3px solid rgba(210, 173, 98, 0.25);
+  border-top-color: var(--gold);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* 対局中の共通 */
+.match { position: relative; height: 100%; }
+.match__quit {
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  z-index: 30;
+  padding: 4px 12px;
+  background: rgba(14, 17, 16, 0.7);
+  border: 1px solid rgba(210, 173, 98, 0.35);
+  color: var(--text-dim);
+  font: 700 12px var(--font-body);
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+.match__quit:hover { color: var(--gold-hi); }
+.netbar {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--hud-h) + 6px);
+  transform: translateX(-50%);
+  z-index: 40;
+  padding: 8px 18px;
+  background: rgba(94, 26, 22, 0.92);
+  border: 1px solid var(--p2-glow);
+  color: var(--parch);
+  font-weight: 700;
+}
+.banner__who { margin-left: 8px; font-style: normal; color: var(--gold-hi); letter-spacing: 0.08em; }
+.hud__who { margin-left: 4px; color: var(--text-dim); font-weight: 500; }
+
+/* 盤の下の短い一言（動けない理由・自動パス） */
+.board-chip {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 12;
+  padding: 8px 18px;
+  background: rgba(20, 16, 10, 0.88);
+  border: 1px solid var(--gold);
+  color: var(--parch);
+  font-weight: 700;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.board-chip--bad { border-color: var(--ng); color: #ffd2c8; }
+.bb-count { font: 700 64px/1 var(--font-latin); color: var(--bronze); margin-top: 8px; }
+.bb-note { margin-top: 10px; font: 700 15px var(--font-display); letter-spacing: 0.2em; color: var(--ink-soft); }
+.bb-actions { display: flex; gap: 12px; align-items: center; justify-content: center; }
+.bb-actions .btn { margin-top: 12px; }

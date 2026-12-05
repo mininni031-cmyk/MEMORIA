@@ -16,17 +16,21 @@ export interface BoardProps {
   onCellHover?: (cell: { x: number; y: number } | null) => void;
   /** 盤面の上に重ねる表示（告知バナーなど） */
   overlay?: ReactNode;
+  /** 上下左右を反転して描く（オンラインで紅の陣＝P2側から見るとき）。座標はそのまま */
+  flip?: boolean;
 }
 
 /** ドラッグ＆ドロップで受け渡すデータの種類 */
 export const DND_TYPE = 'text/plain';
 
 /** 盤面（N×Nグリッド）。座標 (x,y)：左上が(0,0) */
-export function Board({ size, renderCell, cellClass, onCellClick, onCellContextMenu, onCellDrop, cellBadge, onCellHover, overlay }: BoardProps) {
+export function Board({ size, renderCell, cellClass, onCellClick, onCellContextMenu, onCellDrop, cellBadge, onCellHover, overlay, flip = false }: BoardProps) {
   const bg = boardBackground();
   const cells: ReactNode[] = [];
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
+  for (let row = 0; row < size; row++) {
+    for (let col = 0; col < size; col++) {
+      const x = flip ? size - 1 - col : col;
+      const y = flip ? size - 1 - row : row;
       const extra = cellClass?.(x, y) ?? '';
       const badge = cellBadge?.(x, y);
       cells.push(
@@ -76,7 +80,7 @@ export function Board({ size, renderCell, cellClass, onCellClick, onCellContextM
   return (
     <div className="board-frame">
       <div
-        className="board"
+        className={`board ${flip ? 'is-flipped' : ''}`}
         onMouseLeave={onCellHover ? () => onCellHover(null) : undefined}
         onContextMenu={onCellContextMenu ? (e) => e.preventDefault() : undefined}
         style={{ ['--board-n' as string]: size, ...(bg ? { backgroundImage: `url(${bg})` } : {}) }}
