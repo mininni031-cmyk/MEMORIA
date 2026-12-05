@@ -141,9 +141,11 @@ describe('道マスのランクバトル', () => {
     const next = applyAction(state, { type: 'MOVE', player: 'P1', uid });
     expect(next.battle!.lastMove?.roadBattle).toBe(result);
     expect(next.battle!.current).toBe('P2');
-    expect(next.battle!.pieces).toHaveLength(2);
-    expect(pos(next, uid)).toEqual(result === 'attacker' ? road : start);
-    expect(pos(next, enemy)).toEqual(result === 'attacker' ? start : road);
+    const defeated = result === 'attacker' ? enemy : result === 'defender' ? uid : undefined;
+    expect(next.battle!.lastMove?.defeatedUid).toBe(defeated);
+    expect(next.battle!.pieces.map(p => p.uid)).toEqual([uid, enemy].filter(id => id !== defeated));
+    if (defeated !== uid) expect(pos(next, uid)).toEqual(result === 'attacker' ? road : start);
+    if (defeated !== enemy) expect(pos(next, enemy)).toEqual(road);
   });
 });
 
@@ -161,4 +163,14 @@ it('道への移動時に指定した道端の味方を拾える', () => {
   expect(next.battle!.pieces.find(p => p.uid === 'P1:R2_02')?.ridingOn).toBe(move.uid);
   expect(next.battle!.pieces.find(p => p.uid === move.uid)?.carrying).toBe('P1:R2_02');
   expect(() => applyAction(state, { ...move, pickupUid: 'P2:R3_01' })).toThrow(GameError);
+});
+
+it('公開前から続く対局は道マスでも従来の位置交換を再現する', () => {
+  const state = battleState({ config: { roadDefeat: false }, pieces: [
+    { owner: 'P1', defId: 'R1_01', pos: { x: 4, y: 5 } },
+    { owner: 'P2', defId: 'R5_01', pos: { x: 4, y: 4 } },
+  ] });
+  const next = applyAction(state, { type: 'MOVE', player: 'P1', uid: 'P1:R1_01' });
+  expect(pos(next, 'P2:R5_01')).toEqual({ x: 4, y: 5 });
+  expect(next.battle!.lastMove?.defeatedUid).toBeUndefined();
 });

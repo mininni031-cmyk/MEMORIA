@@ -91,6 +91,7 @@ interface RoomData {
   tokens: Partial<Record<PlayerId, string>>;
   seed: number | null;
   roadRules?: boolean;
+  roadDefeat?: boolean;
   actions: Action[];
   rematch: PlayerId[];
   lastAt: number;
@@ -115,7 +116,7 @@ export class Room extends DurableObject<Env> {
   private game(): GameState | null {
     const d = this.data!;
     if (d.seed === null) return null;
-    if (!this.state) this.state = d.actions.reduce(applyAction, createInitialState(d.seed, { ...GAME_CONFIG, roadRules: d.roadRules === true }));
+    if (!this.state) this.state = d.actions.reduce(applyAction, createInitialState(d.seed, { ...GAME_CONFIG, roadRules: d.roadRules === true, roadDefeat: d.roadDefeat === true }));
     return this.state;
   }
 
@@ -164,7 +165,7 @@ export class Room extends DurableObject<Env> {
 
     if (msg.t === 'hello') {
       if (seat) return;
-      if (d.roadRules && msg.roadRules !== true) {
+      if ((d.roadRules && msg.roadRules !== true) || (d.roadDefeat && msg.roadDefeat !== true)) {
         send(ws, { t: 'reject', reason: 'ページを再読み込みしてから入室してください。' });
         send(ws, { t: 'full' });
         ws.close(1000, 'version mismatch');
@@ -194,15 +195,15 @@ export class Room extends DurableObject<Env> {
         }
       }
       // タグは acceptWebSocket 時にしか付けられないため、座席は attachment で管理
-      ws.serializeAttachment({ player, roadRules: msg.roadRules === true });
+      ws.serializeAttachment({ player, roadRules: msg.roadRules === true, roadDefeat: msg.roadDefeat === true });
       const other: PlayerId = player === 'P1' ? 'P2' : 'P1';
       const starting = !!d.tokens.P1 && !!d.tokens.P2 && d.seed === null;
       if (starting) {
         d.seed = newSeed();
-        d.roadRules = ['P1', 'P2'].every(p => this.seated().some(connection => {
-          const entry = connection.deserializeAttachment() as { player: PlayerId; roadRules?: boolean } | null;
-          return entry?.player === p && entry.roadRules === true;
-        }));
+        const seats = this.seated().map(connection =>
+          connection.deserializeAttachment() as { player: PlayerId; roadRules?: boolean; roadDefeat?: boolean } | null);
+        d.roadRules = ['P1', 'P2'].every(p => seats.some(seat => seat?.player === p && seat.roadRules === true));
+        d.roadDefeat = d.roadRules && ['P1', 'P2'].every(p => seats.some(seat => seat?.player === p && seat.roadDefeat === true));
         d.actions = [];
         d.lastAt = Date.now();
         this.state = null;
@@ -216,6 +217,7 @@ export class Room extends DurableObject<Env> {
         t: 'sync',
         seed: d.seed!,
         roadRules: d.roadRules === true,
+        roadDefeat: d.roadDefeat === true,
         you: p,
         token: d.tokens[p]!,
         actions: d.actions,

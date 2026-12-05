@@ -34,7 +34,7 @@ export class RoomConnection {
     ws.onopen = () => {
       this.retry = 0;
       this.onStatus('open');
-      this.send({ t: 'hello', roadRules: true, token: sessionStorage.getItem(tokenKey(this.code)) ?? undefined });
+      this.send({ t: 'hello', roadRules: true, roadDefeat: true, token: sessionStorage.getItem(tokenKey(this.code)) ?? undefined });
       this.pingTimer = window.setInterval(() => this.send({ t: 'ping' }), 25000);
     };
     ws.onmessage = (e) => {

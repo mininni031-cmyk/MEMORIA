@@ -48,6 +48,7 @@ export interface MoveEvaluation {
   blockedAt?: Coord;
   outcome?: MoveOutcome;
   roadBattle?: RoadBattleResult;
+  defeated?: MonsterPiece;
   /** swap の相手（2体重なっていれば下の魔獣） */
   swapWith?: MonsterPiece;
   /** carry で背負う味方 */
@@ -105,7 +106,9 @@ export function evaluateMove(
         legal: true,
         outcome: 'roadBattle',
         roadBattle,
-        swapWith: roadBattle === 'attacker' ? occ.piece : undefined,
+        defeated: config.roadDefeat === false || roadBattle === 'draw' ? undefined
+          : roadBattle === 'attacker' ? occ.piece : piece,
+        swapWith: config.roadDefeat === false && roadBattle === 'attacker' ? occ.piece : undefined,
       };
     }
     return { ...base, legal: true, outcome: 'swap', swapWith: occ.piece };

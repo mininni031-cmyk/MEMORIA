@@ -3,7 +3,7 @@ import type { Action, PlayerId } from '../types/game';
 /** オンライン対戦の通信メッセージ（クライアント ⇔ サーバー共通） */
 
 export type ClientMsg =
-  | { t: 'hello'; token?: string; roadRules?: boolean }
+  | { t: 'hello'; token?: string; roadRules?: boolean; roadDefeat?: boolean }
   /** at = 送信側が知っている確定済みアクション数（古い操作の二重送信を弾く） */
   | { t: 'action'; at: number; actions: Action[] }
   | { t: 'rematch' }
@@ -12,7 +12,7 @@ export type ClientMsg =
 export type ServerMsg =
   | { t: 'waiting'; code: string; you: PlayerId; token: string }
   /** 対局開始・再接続：シードとこれまでの全アクション */
-  | { t: 'sync'; seed: number; roadRules?: boolean; you: PlayerId; token: string; actions: Action[]; peerOnline: boolean }
+  | { t: 'sync'; seed: number; roadRules?: boolean; roadDefeat?: boolean; you: PlayerId; token: string; actions: Action[]; peerOnline: boolean }
   | { t: 'action'; at: number; actions: Action[] }
   | { t: 'reject'; reason: string }
   | { t: 'peer'; online: boolean }

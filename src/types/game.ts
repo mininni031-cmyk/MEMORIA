@@ -25,6 +25,7 @@ export interface MonsterDef {
 export interface GameConfig {
   boardSize: number;
   roadRules?: boolean;
+  roadDefeat?: boolean;
   revealSeconds: number;
   answerSeconds: number;
   candidatesPerRank: number;
@@ -121,6 +122,7 @@ export interface LastMove {
   route?: Coord[];
   outcome?: MoveOutcome;
   roadBattle?: RoadBattleResult;
+  defeatedUid?: string;
   swappedUid?: string;
   /** 一緒に動いた／交換された背負い相手 */
   riderUid?: string;

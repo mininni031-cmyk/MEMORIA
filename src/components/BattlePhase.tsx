@@ -189,7 +189,11 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
 
   const routeIndexOf = (opt: MoveOption | null, c: Coord) => (opt && !anim ? opt.ev.route.findIndex((r) => sameCoord(r, c)) : -1);
 
-  const roadResult = { attacker: '攻め手が勝利・位置交換', defender: '守り手が勝利・駒は元の位置', draw: '同ランクで引き分け・駒は元の位置' };
+  const roadResult = {
+    attacker: cfg.roadDefeat === false ? '攻め手が勝利・位置交換' : '攻め手が勝利・守り手を撃破',
+    defender: cfg.roadDefeat === false ? '守り手が勝利・駒は元の位置' : '守り手が勝利・攻め手を撃破',
+    draw: '同ランクで引き分け・駒は元の位置',
+  };
 
   const pickups = selected ? options.flatMap(option => {
     const mover = pieceOf(option.uid);

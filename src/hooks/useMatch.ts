@@ -140,7 +140,7 @@ export function useMatch(mode: MatchMode, onLeave: () => void) {
           setMe(m.you);
           queueRef.current = [];
           setInc(null);
-          stateRef.current = replay(m.seed, m.actions, { ...GAME_CONFIG, roadRules: m.roadRules === true });
+          stateRef.current = replay(m.seed, m.actions, { ...GAME_CONFIG, roadRules: m.roadRules === true, roadDefeat: m.roadDefeat === true });
           appliedRef.current = m.actions.length;
           setOnline((o) => o && { ...o, stage: 'playing', peerOnline: m.peerOnline });
           bump();
