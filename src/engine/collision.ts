@@ -36,7 +36,7 @@ export function isFlagProtected(battle: BattleState, config: GameConfig): boolea
 
 /** 中央の横一列は道。表示とルールで同じ判定を使う。 */
 export function isRoad(pos: Coord, config: GameConfig): boolean {
-  return pos.y === Math.floor(config.boardSize / 2);
+  return config.roadRules !== false && pos.y === Math.floor(config.boardSize / 2);
 }
 
 export interface MoveEvaluation {

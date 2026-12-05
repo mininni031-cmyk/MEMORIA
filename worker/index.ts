@@ -9,6 +9,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import type { Action, GameState, PlayerId } from '../src/types/game';
+import { GAME_CONFIG } from '../src/data/gameConfig';
 import { applyAction, createInitialState } from '../src/engine/gameState';
 import { makeRoomCode, isValidCode, normalizeCode, ONLINE_TIMING, SHARED_ACTIONS, type ClientMsg, type ServerMsg } from '../src/net/protocol';
 
@@ -89,6 +90,7 @@ interface RoomData {
   code: string;
   tokens: Partial<Record<PlayerId, string>>;
   seed: number | null;
+  roadRules?: boolean;
   actions: Action[];
   rematch: PlayerId[];
   lastAt: number;
@@ -113,7 +115,7 @@ export class Room extends DurableObject<Env> {
   private game(): GameState | null {
     const d = this.data!;
     if (d.seed === null) return null;
-    if (!this.state) this.state = d.actions.reduce(applyAction, createInitialState(d.seed));
+    if (!this.state) this.state = d.actions.reduce(applyAction, createInitialState(d.seed, { ...GAME_CONFIG, roadRules: d.roadRules === true }));
     return this.state;
   }
 
@@ -162,6 +164,12 @@ export class Room extends DurableObject<Env> {
 
     if (msg.t === 'hello') {
       if (seat) return;
+      if (d.roadRules && msg.roadRules !== true) {
+        send(ws, { t: 'reject', reason: 'ページを再読み込みしてから入室してください。' });
+        send(ws, { t: 'full' });
+        ws.close(1000, 'version mismatch');
+        return;
+      }
       let player: PlayerId | null = null;
       for (const p of ['P1', 'P2'] as PlayerId[]) if (msg.token && d.tokens[p] === msg.token) player = p;
       if (!player) {
@@ -186,11 +194,15 @@ export class Room extends DurableObject<Env> {
         }
       }
       // タグは acceptWebSocket 時にしか付けられないため、座席は attachment で管理
-      ws.serializeAttachment({ player });
+      ws.serializeAttachment({ player, roadRules: msg.roadRules === true });
       const other: PlayerId = player === 'P1' ? 'P2' : 'P1';
       const starting = !!d.tokens.P1 && !!d.tokens.P2 && d.seed === null;
       if (starting) {
         d.seed = newSeed();
+        d.roadRules = ['P1', 'P2'].every(p => this.seated().some(connection => {
+          const entry = connection.deserializeAttachment() as { player: PlayerId; roadRules?: boolean } | null;
+          return entry?.player === p && entry.roadRules === true;
+        }));
         d.actions = [];
         d.lastAt = Date.now();
         this.state = null;
@@ -203,6 +215,7 @@ export class Room extends DurableObject<Env> {
       const syncFor = (p: PlayerId): ServerMsg => ({
         t: 'sync',
         seed: d.seed!,
+        roadRules: d.roadRules === true,
         you: p,
         token: d.tokens[p]!,
         actions: d.actions,

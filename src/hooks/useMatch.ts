@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { Action, GameState, PlayerId } from '../types/game';
 import { applyAction, createInitialState, replay } from '../engine/gameState';
 import { mustPass } from '../engine/battle';
-import { UI_TIMING } from '../data/gameConfig';
+import { GAME_CONFIG, UI_TIMING } from '../data/gameConfig';
 import { chooseBattleAction, chooseCaptureCell, choosePlacement, type CpuLevel } from '../ai/cpu';
 import { RoomConnection, type ConnStatus } from '../net/online';
 import type { ServerMsg } from '../net/protocol';
@@ -140,7 +140,7 @@ export function useMatch(mode: MatchMode, onLeave: () => void) {
           setMe(m.you);
           queueRef.current = [];
           setInc(null);
-          stateRef.current = replay(m.seed, m.actions);
+          stateRef.current = replay(m.seed, m.actions, { ...GAME_CONFIG, roadRules: m.roadRules === true });
           appliedRef.current = m.actions.length;
           setOnline((o) => o && { ...o, stage: 'playing', peerOnline: m.peerOnline });
           bump();

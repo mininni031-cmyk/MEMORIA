@@ -24,6 +24,7 @@ export interface MonsterDef {
 
 export interface GameConfig {
   boardSize: number;
+  roadRules?: boolean;
   revealSeconds: number;
   answerSeconds: number;
   candidatesPerRank: number;
