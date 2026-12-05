@@ -70,6 +70,14 @@ export function CapturePhase({ state, dispatch }: Props) {
   }, [result, route.length]);
   const animDone = !result || animStep >= route.length;
 
+  // 結果は演出が終わったら自動で次へ（クリック・Enterで早送り）
+  useEffect(() => {
+    if (cap.stage !== 'feedback' || !animDone || !result) return;
+    const ms = result.grants ? UI_TIMING.autoAdvanceGrantMs : UI_TIMING.autoAdvanceMs;
+    const t = window.setTimeout(() => dispatch({ type: 'ACK_CAPTURE_RESULT' }), ms);
+    return () => window.clearTimeout(t);
+  }, [cap.stage, animDone, result, dispatch]);
+
   const slotIndexAt = (c: Coord) => cfg.captureSlots.findIndex((s) => sameCoord(s, c));
   const caughtStart = caught ? cfg.captureSlots[cap.candidates.indexOf(caught)] : null;
   const isMiss = (c: Coord) => cap.misses.some((m) => sameCoord(m, c));
@@ -124,6 +132,10 @@ export function CapturePhase({ state, dispatch }: Props) {
   };
 
   const onCell = (x: number, y: number) => {
+    if (cap.stage === 'feedback' && animDone) {
+      dispatch({ type: 'ACK_CAPTURE_RESULT' }); // 早送り
+      return;
+    }
     if (cap.stage !== 'answer' || hiding || isMiss({ x, y })) return;
     dispatch({ type: 'SUBMIT_ANSWER', player: cap.currentPlayer, answer: { x, y } });
   };
@@ -265,9 +277,10 @@ export function CapturePhase({ state, dispatch }: Props) {
                     ))}
                   </ul>
                 )}
-                <button className="btn btn--primary" disabled={!animDone} onClick={() => dispatch({ type: 'ACK_CAPTURE_RESULT' })}>
+                <button className={`btn btn--primary ${animDone ? 'is-auto' : ''}`} disabled={!animDone} onClick={() => dispatch({ type: 'ACK_CAPTURE_RESULT' })}>
                   次へ <KeyHint k="Enter" />
                 </button>
+                {animDone && <p className="hint">まもなく自動で次へ進む</p>}
               </div>
             )}
           </Tablet>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Action, Coord, GameState, MonsterPiece } from '../types/game';
 import { getMonster } from '../data/monsters';
 import { UI_TIMING } from '../data/gameConfig';
-import { BLOCK_REASON_TEXT, evaluateMove, isFlagProtected } from '../engine/collision';
+import { BLOCK_REASON_TEXT, evaluateMove, isFlagProtected, legalMoves, type MoveEvaluation } from '../engine/collision';
 import { mustPass } from '../engine/battle';
 import { sameCoord } from '../engine/movement';
 import { describePattern } from '../engine/patterns';
@@ -32,6 +32,13 @@ interface Anim {
   from: Coord;
 }
 
+interface MoveOption {
+  uid: string;
+  ev: MoveEvaluation;
+  /** 背負いの組で、どちらの動きか */
+  kind: 'single' | 'carrying' | 'dismount';
+}
+
 export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Props) {
   const b = state.battle!;
   const cfg = state.config;
@@ -44,12 +51,30 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
     setHovered(null);
   }, [b.current, b.turnCount]);
 
-  // 選択中を優先し、未選択ならマウスホバー中の自駒をプレビュー（PC）
+  const pieceOf = (uid: string | null | undefined) => (uid ? b.pieces.find((p) => p.uid === uid) ?? null : null);
+  const name = (uid?: string | null) => {
+    const p = pieceOf(uid);
+    return p ? getMonster(p.defId).name : '';
+  };
+
+  // 手番側で今動ける駒（足元を光らせる）
+  const movable = useMemo(() => (readOnly ? new Set<string>() : new Set(legalMoves(b, b.current, cfg))), [b, cfg, readOnly]);
+
+  // 選択中を優先し、未選択ならマウスホバー中の自駒をプレビュー
   const previewUid = selected ?? hovered;
-  const preview = useMemo(
-    () => (previewUid ? evaluateMove(b, previewUid, cfg) : null),
-    [b, previewUid, cfg],
-  );
+  const selPiece = pieceOf(previewUid);
+  // 背負いの組なら、もう一方（背負ったまま進む／降りる）も行き先として出す
+  const options = useMemo<MoveOption[]>(() => {
+    if (!selPiece) return [];
+    const kindOf = (p: MonsterPiece): MoveOption['kind'] => (p.carrying ? 'carrying' : p.ridingOn ? 'dismount' : 'single');
+    const list: MoveOption[] = [{ uid: selPiece.uid, ev: evaluateMove(b, selPiece.uid, cfg), kind: kindOf(selPiece) }];
+    const partner = pieceOf(selPiece.carrying ?? selPiece.ridingOn);
+    if (partner) list.push({ uid: partner.uid, ev: evaluateMove(b, partner.uid, cfg), kind: kindOf(partner) });
+    return list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [b, cfg, selPiece?.uid]);
+  const primary = options[0] ?? null;
+  const alt = options[1] && options[1].ev.legal ? options[1] : null;
   const passRequired = !readOnly && mustPass(state);
 
   // 移動アニメーション：1マスずつ進め、終了後に MOVE を確定して手番を渡す
@@ -73,13 +98,29 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
     return p.pos;
   };
 
+  const startMove = (opt: MoveOption | null) => {
+    if (!opt || !opt.ev.legal || anim) return;
+    const piece = pieceOf(opt.uid)!;
+    setAnim({
+      uid: opt.uid,
+      route: opt.ev.route,
+      step: -1,
+      swapUid: opt.ev.swapWith?.uid,
+      swapRiderUid: opt.ev.swapWith?.carrying ?? undefined,
+      riderUid: opt.ev.rider?.uid,
+      from: piece.pos,
+    });
+  };
+
+  const ownAt = (c: Coord) =>
+    b.pieces.filter((q) => sameCoord(q.pos, c) && q.owner === b.current).sort((p, q) => Number(!!p.ridingOn) - Number(!!q.ridingOn));
+
   const renderCell = (x: number, y: number) => {
     const here = { x, y };
     const nodes = [];
     for (const owner of ['P1', 'P2'] as const) {
       if (sameCoord(b.flags[owner], here)) nodes.push(<Flag key={`f${owner}`} owner={owner} />);
     }
-    // 移動中の駒は最前面に描く
     // 背負われている魔獣は下の魔獣の上（後ろ）に小さく描く。移動中の駒は最前面
     const ps = b.pieces
       .filter((p) => sameCoord(piecePos(p), here))
@@ -87,67 +128,86 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
     const stacked = ps.length > 1;
     for (const p of ps) {
       const isRider = stacked && !!p.ridingOn && ps.some((q) => q.uid === p.ridingOn);
+      const mine = !readOnly && !anim && p.owner === b.current;
+      const cls = [
+        'piece-wrap',
+        p.uid === anim?.uid && 'is-moving',
+        isRider && 'is-rider',
+        stacked && !isRider && 'is-carrier',
+        mine && (movable.has(p.uid) ? 'is-movable' : 'is-immobile'),
+      ]
+        .filter(Boolean)
+        .join(' ');
       nodes.push(
-        <div key={p.uid} className={`piece-wrap ${p.uid === anim?.uid ? 'is-moving' : ''} ${isRider ? 'is-rider' : ''} ${stacked && !isRider ? 'is-carrier' : ''}`}>
-          <Monster defId={p.defId} owner={p.owner} showCard stunned={p.stunTurns > 0} selected={p.uid === selected} />
+        <div key={p.uid} className={cls}>
+          <Monster defId={p.defId} owner={p.owner} showCard stunned={p.stunTurns > 0} selected={options.some((o) => o.uid === p.uid) && !!selected} />
         </div>,
       );
     }
     return nodes;
   };
 
-  const routeIndex = (x: number, y: number) =>
-    preview && !anim ? preview.route.findIndex((c) => sameCoord(c, { x, y })) : -1;
+  const routeIndexOf = (opt: MoveOption | null, c: Coord) => (opt && !anim ? opt.ev.route.findIndex((r) => sameCoord(r, c)) : -1);
 
   const cellClass = (x: number, y: number) => {
+    const here = { x, y };
     const cls: string[] = [];
-    const i = routeIndex(x, y);
-    if (i >= 0 && preview) {
+    const i = routeIndexOf(primary, here);
+    if (i >= 0 && primary) {
       cls.push('is-route');
-      if (i === preview.route.length - 1) cls.push(preview.legal ? 'is-landing' : 'is-landing-bad');
+      if (i === primary.ev.route.length - 1) cls.push(primary.ev.legal ? 'is-landing' : 'is-landing-bad');
     }
-    if (preview?.blockedAt && sameCoord(preview.blockedAt, { x, y }) && !anim) cls.push('is-blocked');
+    const j = routeIndexOf(alt, here);
+    if (j >= 0 && alt) {
+      cls.push('is-route-alt');
+      if (j === alt.ev.route.length - 1) cls.push('is-landing-alt');
+    }
+    if (primary?.ev.blockedAt && sameCoord(primary.ev.blockedAt, here) && !anim) cls.push('is-blocked');
     const lm = b.lastMove;
-    if (!anim && lm?.route && sameCoord(lm.route[lm.route.length - 1], { x, y })) cls.push('is-last');
-    if (!readOnly && !anim) {
-      const p = b.pieces.find((q) => sameCoord(q.pos, { x, y }));
-      if (p && p.owner === b.current) cls.push('is-own');
+    if (!anim && lm?.route && sameCoord(lm.route[lm.route.length - 1], here)) cls.push('is-last');
+    if (!readOnly && !anim && ownAt(here).length > 0) cls.push('is-own');
+    if (selected && !anim) {
+      const target = options.find((o) => o.ev.legal && sameCoord(o.ev.route[o.ev.route.length - 1], here));
+      if (target) cls.push('is-target');
     }
     return cls.join(' ');
   };
 
+  const cellBadge = (x: number, y: number) => {
+    const here = { x, y };
+    const i = routeIndexOf(primary, here);
+    if (i >= 0) return i + 1;
+    const j = routeIndexOf(alt, here);
+    return j >= 0 ? <span className="alt">{j + 1}</span> : null;
+  };
+
+  // クリック：光っている着地点ならその動きを実行。自分の駒なら選択（もう一度押すと解除）
   const onCell = (x: number, y: number) => {
     if (readOnly || anim) return;
-    // 2体重なっているマスはクリックするたびに 下の魔獣 → 上の魔獣 → 選択解除 と切り替える
-    const own = b.pieces
-      .filter((q) => sameCoord(q.pos, { x, y }) && q.owner === b.current)
-      .sort((p, q) => Number(!!p.ridingOn) - Number(!!q.ridingOn));
-    if (own.length === 0) return;
-    const i = own.findIndex((q) => q.uid === selected);
-    setSelected(i < 0 ? own[0].uid : i + 1 < own.length ? own[i + 1].uid : null);
+    const here = { x, y };
+    if (selected) {
+      const target = options.find((o) => o.ev.legal && sameCoord(o.ev.route[o.ev.route.length - 1], here));
+      if (target) {
+        startMove(target);
+        return;
+      }
+    }
+    const own = ownAt(here);
+    if (own.length === 0) {
+      setSelected(null);
+      return;
+    }
+    const inSelection = own.some((q) => options.some((o) => o.uid === q.uid)) && !!selected;
+    setSelected(inSelection ? null : own[0].uid);
   };
 
   const onHover = (cell: Coord | null) => {
     if (readOnly || anim) return;
-    const p = cell ? b.pieces.find((q) => sameCoord(q.pos, cell)) : null;
-    setHovered(p && p.owner === b.current ? p.uid : null);
+    const own = cell ? ownAt(cell) : [];
+    setHovered(own.length ? own[0].uid : null);
   };
 
-  const confirmMove = () => {
-    if (!selected || !preview?.legal) return;
-    const piece = b.pieces.find((p) => p.uid === selected)!;
-    setAnim({
-      uid: selected,
-      route: preview.route,
-      step: -1,
-      swapUid: preview.swapWith?.uid,
-      swapRiderUid: preview.swapWith?.carrying ?? undefined,
-      riderUid: preview.rider?.uid,
-      from: piece.pos,
-    });
-  };
-
-  // PC向けキーボード操作：1〜5=ランクで自駒を選択 / Enter=移動・パス / Esc=キャンセル
+  // キーボード：1〜5=ランクで自駒を選択 / Enter=進軍（背負いの組は先に表示した動き）・パス / Esc=やめる
   useEffect(() => {
     if (readOnly) return;
     const onKey = (e: KeyboardEvent) => {
@@ -160,28 +220,30 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
       } else if (e.key === 'Enter') {
         e.preventDefault();
         if (passRequired) dispatch({ type: 'PASS', player: b.current });
-        else confirmMove();
+        else if (selected) startMove(primary?.ev.legal ? primary : alt);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const selPiece = previewUid ? b.pieces.find((p) => p.uid === previewUid) : null;
-  const name = (uid?: string | null) => (uid ? getMonster(b.pieces.find((p) => p.uid === uid)!.defId).name : '');
-  const prefix = preview?.dismount ? `「${name(selPiece?.ridingOn)}」から降りて、` : preview?.rider ? `「${preview.rider ? getMonster(preview.rider.defId).name : ''}」を背負ったまま、` : '';
-  const outcomeText = preview?.legal
-    ? prefix +
-      (preview.outcome === 'swap'
-        ? `敵「${getMonster(preview.swapWith!.defId).name}」と位置交換（相手は次ターン行動不可）`
-        : preview.outcome === 'win'
+  const outcomeText = (opt: MoveOption) => {
+    const ev = opt.ev;
+    const prefix = opt.kind === 'dismount' ? `${name(pieceOf(opt.uid)?.ridingOn)}から降りて、` : opt.kind === 'carrying' ? `${name(ev.rider?.uid)}を背負ったまま、` : '';
+    if (!ev.legal) return ev.reason ? BLOCK_REASON_TEXT[ev.reason] : '動けない';
+    return (
+      prefix +
+      (ev.outcome === 'swap'
+        ? `敵「${getMonster(ev.swapWith!.defId).name}」と位置交換（相手は次ターン行動不可）`
+        : ev.outcome === 'win'
           ? '敵の旗を奪取して勝利'
-          : preview.outcome === 'carry'
-            ? `味方「${getMonster(preview.carryTarget!.defId).name}」を背負う`
+          : ev.outcome === 'carry'
+            ? `味方「${getMonster(ev.carryTarget!.defId).name}」を背負う`
             : '空きマスへ移動')
-    : preview?.reason
-      ? BLOCK_REASON_TEXT[preview.reason]
-      : '';
+    );
+  };
+  const optionLabel = (opt: MoveOption) =>
+    opt.kind === 'carrying' ? '背負ったまま進む' : opt.kind === 'dismount' ? `${name(opt.uid)}が降りる` : '進軍';
 
   const rosterFor = (owner: 'P1' | 'P2') => {
     const active = !readOnly && b.current === owner && !anim;
@@ -203,7 +265,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
                     ? `${name(p.ridingOn)}に背負われている`
                     : undefined,
           noteTone: p.stunTurns > 0 || (ev && !ev.legal) ? ('bad' as const) : ('info' as const),
-          dim: !!ev && !ev.legal,
+          dim: !!ev && !ev.legal && !(p.carrying && movable.has(p.carrying)) && !(p.ridingOn && movable.has(p.ridingOn)),
           selected: selected === p.uid,
           onClick: active ? () => setSelected(p.uid === selected ? null : p.uid) : undefined,
           keyHint: active ? String(getMonster(p.defId).rank) : undefined,
@@ -260,25 +322,28 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
                       </span>
                     </div>
                   </div>
-                  <p className={`order__result ${preview?.legal ? 'is-ok' : 'is-ng'} ${preview?.outcome === 'win' ? 'is-win' : ''}`}>{outcomeText}</p>
-                  {selected ? (
-                    <div className="actions">
-                      <button className="btn" onClick={() => setSelected(null)} disabled={!!anim}>
-                        やめる <KeyHint k="Esc" />
-                      </button>
-                      <button className="btn btn--primary" onClick={confirmMove} disabled={!preview?.legal || !!anim}>
-                        進軍 <KeyHint k="Enter" />
-                      </button>
+                  {options.map((opt, k) => (
+                    <div key={opt.uid} className={`order__opt ${k === 1 ? 'is-alt' : ''}`}>
+                      <p className={`order__result ${opt.ev.legal ? 'is-ok' : 'is-ng'} ${opt.ev.outcome === 'win' && opt.ev.legal ? 'is-win' : ''}`}>
+                        {options.length > 1 && <span className="order__swatch" aria-hidden="true" />}
+                        {outcomeText(opt)}
+                      </p>
+                      {selected && opt.ev.legal && (
+                        <button className={`btn ${k === 0 ? 'btn--primary' : ''}`} onClick={() => startMove(opt)} disabled={!!anim}>
+                          {optionLabel(opt)} {k === 0 && <KeyHint k="Enter" />}
+                        </button>
+                      )}
                     </div>
-                  ) : (
-                    <p className="hint">クリックで選択</p>
-                  )}
+                  ))}
+                  <p className="hint">
+                    {selected ? '光った着地点をクリックしても進軍できる。右クリック・Escでやめる。' : 'クリックで選択'}
+                  </p>
                 </>
               ) : (
                 <p className="tablet__lead">
-                  自分の魔獣にマウスを乗せると足取りと着地点が見える。クリックで選択。
+                  光っている魔獣が今動ける。マウスを乗せると足取りと着地点が見え、クリックで選択。
                   <br />
-                  味方の上に着地すると背負える。重なったマスはクリックで上下を切り替え。
+                  味方の上に着地すると背負える。
                 </p>
               )}
               <p className="hint">1〜5＝ランクで選択 / Enter＝進軍 / Esc＝やめる</p>
@@ -293,11 +358,9 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
         renderCell={renderCell}
         cellClass={cellClass}
         onCellClick={readOnly ? undefined : onCell}
+        onCellContextMenu={readOnly ? undefined : () => setSelected(null)}
         onCellHover={readOnly ? undefined : onHover}
-        cellBadge={(x, y) => {
-          const i = routeIndex(x, y);
-          return i >= 0 ? i + 1 : null;
-        }}
+        cellBadge={cellBadge}
         overlay={overlay}
       />
     </Stage>

@@ -53,5 +53,9 @@ export const UI_TIMING = {
   answerStepMs: 400,
   /** 記憶の後、魔獣が草むらに隠れて駆け回る演出の長さ(ms)。回答時間はこの後から数える */
   hideAnimMs: 1600,
+  /** 捕獲の結果表示から自動で次へ進むまで(ms)。クリック・Enterで早送り */
+  autoAdvanceMs: 1500,
+  /** 自動付与が起きたとき（読む量が多い）の待ち時間(ms) */
+  autoAdvanceGrantMs: 3000,
 };
 

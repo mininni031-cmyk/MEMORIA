@@ -3,7 +3,7 @@ import type { Action, GameState, PlayerId } from '../types/game';
 import { getMonster } from '../data/monsters';
 import { describePattern } from '../engine/patterns';
 import { FLAG_ITEM, isDraftComplete, isInPlacementZone, itemAt, suggestPlacement } from '../engine/placement';
-import { Board } from './Board';
+import { Board, DND_TYPE } from './Board';
 import { Flag } from './Flag';
 import { Monster } from './Monster';
 import { BoardBanner, Crest, Hud, KeyHint, PLAYER_NAME, PlayerTag, Roster, Stage, Tablet, roman } from './common';
@@ -81,10 +81,52 @@ export function PlacementPhase({ state, dispatch }: Props) {
   const renderCell = (x: number, y: number) => {
     for (const p of visible) {
       const it = itemAt(pl.drafts[p], { x, y });
-      if (it === FLAG_ITEM) return <Flag owner={p} />;
-      if (it) return <Monster defId={it} owner={p} showCard selected={!reveal && it === selected} />;
+      if (!it) continue;
+      const body = it === FLAG_ITEM ? <Flag owner={p} /> : <Monster defId={it} owner={p} showCard selected={!reveal && it === selected} />;
+      if (reveal) return body;
+      // 置いた駒はドラッグで置き直せる
+      return (
+        <div
+          className="drag-piece"
+          draggable
+          onDragStart={(e) => {
+            e.dataTransfer.setData(DND_TYPE, it);
+            e.dataTransfer.effectAllowed = 'move';
+            setSelected(it);
+          }}
+        >
+          {body}
+        </div>
+      );
     }
     return null;
+  };
+
+  /** ドラッグ＆ドロップ：空きマスなら置く／置き直す。別の駒の上なら入れ替える */
+  const onDrop = (x: number, y: number, item: string) => {
+    if (reveal) return;
+    const valid = item === FLAG_ITEM || state.teams[player].includes(item);
+    const pos = { x, y };
+    if (!valid || !isInPlacementZone(player, pos, cfg)) return;
+    const other = itemAt(draft, pos);
+    if (other === item) return;
+    const from = item === FLAG_ITEM ? draft.flag : draft.monsters[item];
+    if (other) {
+      dispatch({ type: 'REMOVE_ITEM', player, item: other });
+      if (from) {
+        dispatch({ type: 'REMOVE_ITEM', player, item });
+        dispatch({ type: 'PLACE_ITEM', player, item: other, pos: from });
+      }
+    }
+    dispatch({ type: 'PLACE_ITEM', player, item, pos });
+    setSelected(item);
+  };
+
+  /** 右クリック：自分の駒を外す */
+  const onRightClick = (x: number, y: number) => {
+    if (reveal) return;
+    const it = itemAt(draft, { x, y });
+    if (it) dispatch({ type: 'REMOVE_ITEM', player, item: it });
   };
 
   const onCell = (x: number, y: number) => {
@@ -129,6 +171,12 @@ export function PlacementPhase({ state, dispatch }: Props) {
             <li key={it}>
               <button
                 type="button"
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(DND_TYPE, it);
+                  e.dataTransfer.effectAllowed = 'move';
+                  setSelected(it);
+                }}
                 className={`unit is-clickable ${selected === it ? 'is-selected' : ''} ${placedPos(it) ? 'is-placed' : ''}`}
                 onClick={() => setSelected(it)}
               >
@@ -173,7 +221,7 @@ export function PlacementPhase({ state, dispatch }: Props) {
           {!reveal && (
             <Tablet title="布陣の指示" className="tablet--command">
               <p className="tablet__lead">
-                左の一覧から駒を選び、光っている自陣のマスをクリック。置いた駒をクリックすると選び直せる。
+                左の一覧から駒を光っている自陣のマスへドラッグ（選んでからクリックでも置ける）。置いた駒はドラッグで置き直し、右クリックで外せる。
               </p>
               <div className="actions actions--stack">
                 <button className="btn" disabled={!placedPos(selected)} onClick={() => dispatch({ type: 'REMOVE_ITEM', player, item: selected })}>
@@ -197,6 +245,8 @@ export function PlacementPhase({ state, dispatch }: Props) {
         size={cfg.boardSize}
         renderCell={renderCell}
         onCellClick={reveal ? undefined : onCell}
+        onCellDrop={reveal ? undefined : onDrop}
+        onCellContextMenu={reveal ? undefined : onRightClick}
         cellClass={(x, y) => (!reveal && isInPlacementZone(player, { x, y }, cfg) ? 'is-zone' : '')}
         overlay={
           reveal ? (
