@@ -109,7 +109,9 @@ export interface MonsterPiece {
   ridingOn?: string | null;
 }
 
-export type MoveOutcome = 'move' | 'swap' | 'win' | 'carry';
+export type RoadBattleResult = 'attacker' | 'defender' | 'draw';
+
+export type MoveOutcome = 'roadBattle' | 'move' | 'swap' | 'win' | 'carry';
 
 export interface LastMove {
   player: PlayerId;
@@ -117,6 +119,7 @@ export interface LastMove {
   from?: Coord;
   route?: Coord[];
   outcome?: MoveOutcome;
+  roadBattle?: RoadBattleResult;
   swappedUid?: string;
   /** 一緒に動いた／交換された背負い相手 */
   riderUid?: string;
@@ -176,6 +179,6 @@ export type Action =
   | { type: 'REMOVE_ITEM'; player: PlayerId; item: string }
   | { type: 'CONFIRM_PLACEMENT'; player: PlayerId }
   | { type: 'START_BATTLE' }
-  | { type: 'MOVE'; player: PlayerId; uid: string }
+  | { type: 'MOVE'; player: PlayerId; uid: string; pickupUid?: string }
   | { type: 'PASS'; player: PlayerId }
   | { type: 'REMATCH'; seed: number };

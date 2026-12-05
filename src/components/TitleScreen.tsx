@@ -34,7 +34,7 @@ export function TitleScreen({ reveal, answer, onChoose }: { reveal: number; answ
   const steps = [
     { no: 'I', title: '覚える', text: `4体の魔獣の足取りを${reveal}秒で記憶し、${answer}秒以内に草むらを当てて仲間にする。`, image: 'monsters/R1_02' },
     { no: 'II', title: '布陣する', text: '自陣の2列に、旗1本と仲間の魔獣5体を相手に見せずに並べる。', image: 'flags/blue_flag' },
-    { no: 'III', title: '旗を奪う', text: '盤の端は反対側へつながる。敵と位置を入れ替えながら旗を目指す。', image: 'monsters/R5_03' },
+    { no: 'III', title: '旗を奪う', text: '盤の端は反対側へつながる。中央の道で敵に挑み、旗を奪う。道のバトルはランク1が最強。', image: 'monsters/R5_03' },
   ];
   return (
     <main className="title">

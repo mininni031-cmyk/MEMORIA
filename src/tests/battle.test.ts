@@ -67,8 +67,8 @@ describe('位置交換', () => {
   const setup = () =>
     battleState({
       pieces: [
-        { owner: 'P1', defId: 'R1_01', pos: { x: 4, y: 5 } }, // U → (4,4)
-        { owner: 'P2', defId: 'R1_01', pos: { x: 4, y: 4 } }, // P2のU=画面下
+        { owner: 'P1', defId: 'R1_01', pos: { x: 4, y: 6 } }, // U → (4,5)
+        { owner: 'P2', defId: 'R1_01', pos: { x: 4, y: 5 } }, // P2のU=画面下
         { owner: 'P2', defId: 'R1_03', pos: { x: 0, y: 2 } }, // P2のL=画面右 → (1,2)
         { owner: 'P1', defId: 'R1_04', pos: { x: 8, y: 7 } },
       ],
@@ -76,8 +76,8 @@ describe('位置交換', () => {
 
   it('敵モンスターの位置に着地すると位置を交換する（所有者・経路は不変）', () => {
     const s = applyAction(setup(), { type: 'MOVE', player: 'P1', uid: 'P1:R1_01' });
-    expect(pos(s, 'P1:R1_01')).toEqual({ x: 4, y: 4 });
-    expect(pos(s, 'P2:R1_01')).toEqual({ x: 4, y: 5 });
+    expect(pos(s, 'P1:R1_01')).toEqual({ x: 4, y: 5 });
+    expect(pos(s, 'P2:R1_01')).toEqual({ x: 4, y: 6 });
     const enemy = s.battle!.pieces.find((p) => p.uid === 'P2:R1_01')!;
     expect(enemy.owner).toBe('P2');
     expect(enemy.defId).toBe('R1_01');
@@ -92,7 +92,7 @@ describe('位置交換', () => {
     s = applyAction(s, { type: 'MOVE', player: 'P2', uid: 'P2:R1_03' });
     expect(s.battle!.pieces.find((p) => p.uid === 'P2:R1_01')!.stunTurns).toBe(0);
     s = applyAction(s, { type: 'MOVE', player: 'P1', uid: 'P1:R1_04' });
-    // 次のP2ターンでは動ける（P2のU=画面下：(4,5)->(4,6)）
+    // 次のP2ターンでは動ける（P2のU=画面下：(4,6)->(4,7)）
     expect(evaluateMove(s.battle!, 'P2:R1_01', s.config).legal).toBe(true);
   });
 
@@ -121,4 +121,44 @@ describe('パス処理', () => {
     // P2は合法手があるのでパス不可
     expect(() => applyAction(after, { type: 'PASS', player: 'P2' })).toThrow(GameError);
   });
+});
+
+describe('道マスのランクバトル', () => {
+  it.each([
+    ['R1_01', 'R5_01', 5, 'attacker'],
+    ['R5_01', 'R1_01', 0, 'defender'],
+    ['R1_04', 'R1_01', 4, 'draw'],
+  ] as const)('%s が %s に攻める（出発行 %i、結果 %s）', (attacker, defender, startY, result) => {
+    const start = { x: attacker === 'R1_04' ? 3 : 4, y: startY };
+    const road = { x: 4, y: 4 };
+    const uid = `P1:${attacker}`;
+    const enemy = `P2:${defender}`;
+    const state = battleState({ pieces: [
+      { owner: 'P1', defId: attacker, pos: start },
+      { owner: 'P2', defId: defender, pos: road },
+    ] });
+    expect(evaluateMove(state.battle!, uid, state.config)).toMatchObject({ roadBattle: result, outcome: 'roadBattle' });
+    const next = applyAction(state, { type: 'MOVE', player: 'P1', uid });
+    expect(next.battle!.lastMove?.roadBattle).toBe(result);
+    expect(next.battle!.current).toBe('P2');
+    expect(next.battle!.pieces).toHaveLength(2);
+    expect(pos(next, uid)).toEqual(result === 'attacker' ? road : start);
+    expect(pos(next, enemy)).toEqual(result === 'attacker' ? start : road);
+  });
+});
+
+it('道への移動時に指定した道端の味方を拾える', () => {
+  const state = battleState({ pieces: [
+    { owner: 'P1', defId: 'R1_01', pos: { x: 4, y: 5 } },
+    { owner: 'P1', defId: 'R2_02', pos: { x: 4, y: 3 } },
+    { owner: 'P2', defId: 'R3_01', pos: { x: 0, y: 0 } },
+  ] });
+  const move = { type: 'MOVE', player: 'P1', uid: 'P1:R1_01' } as const;
+  const ordinary = applyAction(state, move);
+  expect(pos(ordinary, 'P1:R2_02')).toEqual({ x: 4, y: 3 });
+  const next = applyAction(state, { ...move, pickupUid: 'P1:R2_02' });
+  expect(pos(next, 'P1:R2_02')).toEqual({ x: 4, y: 4 });
+  expect(next.battle!.pieces.find(p => p.uid === 'P1:R2_02')?.ridingOn).toBe(move.uid);
+  expect(next.battle!.pieces.find(p => p.uid === move.uid)?.carrying).toBe('P1:R2_02');
+  expect(() => applyAction(state, { ...move, pickupUid: 'P2:R3_01' })).toThrow(GameError);
 });

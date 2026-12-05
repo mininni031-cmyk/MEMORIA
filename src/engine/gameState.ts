@@ -52,7 +52,7 @@ export function applyAction(state: GameState, action: Action): GameState {
     case 'START_BATTLE':
       return initBattle(state);
     case 'MOVE':
-      return applyMove(state, action.player, action.uid);
+      return applyMove(state, action.player, action.uid, action.pickupUid);
     case 'PASS':
       return applyPass(state, action.player);
     case 'REMATCH':

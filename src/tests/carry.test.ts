@@ -93,9 +93,9 @@ describe('背負いルール', () => {
   it('背負ったまま敵に着地すると2体ごと位置交換、敵に重なり上へ着地されると2体ごと飛ばされ行動不可', () => {
     const t = battleState({
       pieces: [
-        { owner: 'P1', defId: 'R1_01', pos: { x: 4, y: 5 } }, // 前1 → (4,4)
-        { owner: 'P1', defId: 'R1_03', pos: { x: 4, y: 5 } }, // 背負われている
-        { owner: 'P2', defId: 'R1_02', pos: { x: 4, y: 4 } }, // P2の後1=画面上 → (4,3)
+        { owner: 'P1', defId: 'R1_01', pos: { x: 4, y: 7 } }, // 前1 → (4,6)
+        { owner: 'P1', defId: 'R1_03', pos: { x: 4, y: 7 } }, // 背負われている
+        { owner: 'P2', defId: 'R1_02', pos: { x: 4, y: 6 } }, // P2の後1=画面上 → (4,5)
         { owner: 'P2', defId: 'R4_01', pos: { x: 8, y: 0 } },
       ],
     });
@@ -103,16 +103,16 @@ describe('背負いルール', () => {
       p.uid === 'P1:R1_01' ? { ...p, carrying: 'P1:R1_03' } : p.uid === 'P1:R1_03' ? { ...p, ridingOn: 'P1:R1_01' } : p,
     );
     const s = move(t, 'P1:R1_01');
-    expect(pos(s, 'P1:R1_01')).toEqual({ x: 4, y: 4 });
-    expect(pos(s, 'P1:R1_03')).toEqual({ x: 4, y: 4 });
-    expect(pos(s, 'P2:R1_02')).toEqual({ x: 4, y: 5 });
+    expect(pos(s, 'P1:R1_01')).toEqual({ x: 4, y: 6 });
+    expect(pos(s, 'P1:R1_03')).toEqual({ x: 4, y: 6 });
+    expect(pos(s, 'P2:R1_02')).toEqual({ x: 4, y: 7 });
 
     // 逆：敵が2体重なりに着地 → 2体とも飛ばされて行動不可
     const u = battleState({
       pieces: [
-        { owner: 'P1', defId: 'R1_01', pos: { x: 4, y: 3 } },
-        { owner: 'P1', defId: 'R1_03', pos: { x: 4, y: 3 } },
-        { owner: 'P2', defId: 'R1_02', pos: { x: 4, y: 4 } }, // P2の後1=画面上 → (4,3)
+        { owner: 'P1', defId: 'R1_01', pos: { x: 4, y: 5 } },
+        { owner: 'P1', defId: 'R1_03', pos: { x: 4, y: 5 } },
+        { owner: 'P2', defId: 'R1_02', pos: { x: 4, y: 6 } }, // P2の後1=画面上 → (4,5)
         { owner: 'P1', defId: 'R4_01', pos: { x: 0, y: 8 } },
       ],
       current: 'P2',
@@ -121,8 +121,8 @@ describe('背負いルール', () => {
       p.uid === 'P1:R1_01' ? { ...p, carrying: 'P1:R1_03' } : p.uid === 'P1:R1_03' ? { ...p, ridingOn: 'P1:R1_01' } : p,
     );
     const v = move(u, 'P2:R1_02');
-    expect(pos(v, 'P1:R1_01')).toEqual({ x: 4, y: 4 });
-    expect(pos(v, 'P1:R1_03')).toEqual({ x: 4, y: 4 });
+    expect(pos(v, 'P1:R1_01')).toEqual({ x: 4, y: 6 });
+    expect(pos(v, 'P1:R1_03')).toEqual({ x: 4, y: 6 });
     expect(piece(v, 'P1:R1_01').stunTurns).toBe(1);
     expect(piece(v, 'P1:R1_03').stunTurns).toBe(1);
     expect(piece(v, 'P1:R1_03').ridingOn).toBe('P1:R1_01'); // 背負ったまま

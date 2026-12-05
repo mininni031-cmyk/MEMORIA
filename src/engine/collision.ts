@@ -1,4 +1,4 @@
-import type { BattleState, Coord, GameConfig, MonsterPiece, MoveOutcome, PlayerId } from '../types/game';
+import type { BattleState, Coord, GameConfig, MonsterPiece, MoveOutcome, PlayerId, RoadBattleResult } from '../types/game';
 import { getMonster } from '../data/monsters';
 import { sameCoord, traceRoute } from './movement';
 
@@ -34,6 +34,11 @@ export function isFlagProtected(battle: BattleState, config: GameConfig): boolea
   return config.firstTurnFlagProtection && (battle.turnsTaken.P1 < 1 || battle.turnsTaken.P2 < 1);
 }
 
+/** 中央の横一列は道。表示とルールで同じ判定を使う。 */
+export function isRoad(pos: Coord, config: GameConfig): boolean {
+  return pos.y === Math.floor(config.boardSize / 2);
+}
+
 export interface MoveEvaluation {
   legal: boolean;
   reason?: BlockReason;
@@ -42,6 +47,7 @@ export interface MoveEvaluation {
   /** 経路上で最初に衝突したマス（pathBlocked 時） */
   blockedAt?: Coord;
   outcome?: MoveOutcome;
+  roadBattle?: RoadBattleResult;
   /** swap の相手（2体重なっていれば下の魔獣） */
   swapWith?: MonsterPiece;
   /** carry で背負う味方 */
@@ -91,6 +97,17 @@ export function evaluateMove(
       return { ...base, legal: false, reason: 'ownMonster', blockedAt: landing };
     }
     if (dismount) return { ...base, legal: false, reason: 'dismountSwap', blockedAt: landing };
+    if (isRoad(landing, config)) {
+      const defenderRank = getMonster(occ.piece.defId).rank;
+      const roadBattle = def.rank < defenderRank ? 'attacker' : def.rank > defenderRank ? 'defender' : 'draw';
+      return {
+        ...base,
+        legal: true,
+        outcome: 'roadBattle',
+        roadBattle,
+        swapWith: roadBattle === 'attacker' ? occ.piece : undefined,
+      };
+    }
     return { ...base, legal: true, outcome: 'swap', swapWith: occ.piece };
   }
 
@@ -98,6 +115,15 @@ export function evaluateMove(
   if (occ.owner === player) return { ...base, legal: false, reason: 'ownFlag', blockedAt: landing };
   if (isFlagProtected(battle, config)) return { ...base, legal: false, reason: 'flagProtected', blockedAt: landing };
   return { ...base, legal: true, outcome: 'win' };
+}
+
+/** 道に進むとき、道の上下にいる単独の味方を1体選んで背負える。 */
+export function roadPickupTargets(battle: BattleState, mover: MonsterPiece, move: MoveEvaluation, config: GameConfig): MonsterPiece[] {
+  const landing = move.route.at(-1);
+  if (!config.allowCarry || !move.legal || move.outcome !== 'move' || !landing ||
+      mover.carrying || mover.ridingOn || !isRoad(landing, config) || occupantAt(battle, landing).kind !== 'empty') return [];
+  return battle.pieces.filter(p => p.uid !== mover.uid && p.owner === mover.owner &&
+    !p.carrying && !p.ridingOn && p.pos.x === landing.x && Math.abs(p.pos.y - landing.y) === 1);
 }
 
 export function legalMoves(battle: BattleState, player: PlayerId, config: GameConfig): string[] {

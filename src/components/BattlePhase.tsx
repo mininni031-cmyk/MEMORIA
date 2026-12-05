@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Action, Coord, GameState, MonsterPiece } from '../types/game';
 import { getMonster } from '../data/monsters';
 import { UI_TIMING } from '../data/gameConfig';
-import { BLOCK_REASON_TEXT, evaluateMove, isFlagProtected, legalMoves, type MoveEvaluation } from '../engine/collision';
+import { BLOCK_REASON_TEXT, isRoad, roadPickupTargets, evaluateMove, isFlagProtected, legalMoves, type MoveEvaluation } from '../engine/collision';
 import { mustPass } from '../engine/battle';
 import { sameCoord } from '../engine/movement';
 import { Board } from './Board';
@@ -24,6 +24,7 @@ interface Anim {
   uid: string;
   route: Coord[];
   step: number; // -1 = 移動元
+  pickupUid?: string;
   swapUid?: string;
   /** 一緒に動く上の魔獣（背負っている場合） */
   riderUid?: string;
@@ -105,7 +106,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
           return;
         }
         // 同じPC・CPU戦はその場で確定。オンラインは確定が戻るまで最後の位置で待つ
-        if (dispatch({ type: 'MOVE', player: b.current, uid: anim.uid })) setAnim({ ...anim, done: true });
+        if (dispatch({ type: 'MOVE', player: b.current, uid: anim.uid, ...(anim.pickupUid ? { pickupUid: anim.pickupUid } : {}) })) setAnim({ ...anim, done: true });
         else setAnim(null);
       }, UI_TIMING.moveStepMs);
       return () => window.clearTimeout(t);
@@ -136,11 +137,12 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
     return p.pos;
   };
 
-  const startMove = (opt: MoveOption | null) => {
+  const startMove = (opt: MoveOption | null, pickupUid?: string) => {
     if (!opt || !opt.ev.legal || anim || !canAct) return;
     const piece = pieceOf(opt.uid)!;
     setAnim({
       uid: opt.uid,
+      pickupUid,
       route: opt.ev.route,
       step: -1,
       swapUid: opt.ev.swapWith?.uid,
@@ -187,9 +189,16 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
 
   const routeIndexOf = (opt: MoveOption | null, c: Coord) => (opt && !anim ? opt.ev.route.findIndex((r) => sameCoord(r, c)) : -1);
 
+  const roadResult = { attacker: '攻め手が勝利・位置交換', defender: '守り手が勝利・駒は元の位置', draw: '同ランクで引き分け・駒は元の位置' };
+
+  const pickups = selected ? options.flatMap(option => {
+    const mover = pieceOf(option.uid);
+    return mover ? roadPickupTargets(b, mover, option.ev, cfg).map(ally => ({ option, ally })) : [];
+  }) : [];
+
   const cellClass = (x: number, y: number) => {
     const here = { x, y };
-    const cls: string[] = [];
+    const cls: string[] = isRoad(here, cfg) ? ['is-road'] : [];
     const i = routeIndexOf(primary, here);
     if (i >= 0 && primary) {
       cls.push('is-route');
@@ -204,6 +213,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
     const lm = b.lastMove;
     if (!anim && lm?.route && sameCoord(lm.route[lm.route.length - 1], here)) cls.push('is-last');
     if (canAct && !anim && ownAt(here).length > 0) cls.push('is-own');
+    if (canAct && !anim && pickups.some(({ ally }) => sameCoord(ally.pos, here))) cls.push('is-pickup');
     if (selected && !anim) {
       const target = options.find((o) => o.ev.legal && sameCoord(o.ev.route[o.ev.route.length - 1], here));
       if (target) cls.push('is-target');
@@ -229,6 +239,11 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
         startMove(target);
         return;
       }
+    }
+    const pickup = pickups.find(({ ally }) => sameCoord(ally.pos, here));
+    if (pickup) {
+      startMove(pickup.option, pickup.ally.uid);
+      return;
     }
     const own = ownAt(here);
     if (own.length === 0) {
@@ -311,12 +326,18 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
     ) : (
       <div className="board-chip">動かせる魔獣がいないためパス</div>
     );
+  } else if (!overlay && selected && primary?.ev.roadBattle) {
+    boardOverlay = <div className="board-chip">道マスのバトル · {roadResult[primary.ev.roadBattle]}</div>;
+  } else if (!overlay && pickups.length) {
+    boardOverlay = <div className="board-chip">道へ進むか、光っている味方を押して拾う</div>;
   } else if (!overlay && blockedText) {
     boardOverlay = <div className="board-chip board-chip--bad">{blockedText}</div>;
   }
   const lastNote = b.lastMove?.pass
     ? `${b.lastMove.player} はパスした`
-    : b.lastMove?.outcome === 'swap'
+    : b.lastMove?.roadBattle
+      ? `道マスのバトル · ${roadResult[b.lastMove.roadBattle]}`
+      : b.lastMove?.outcome === 'swap'
       ? '前の手で位置交換が起きた'
       : null;
 
@@ -332,7 +353,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
           sub={readOnly ? '対局終了' : <><PlayerTag player={b.current} /> の手番{turnWho && <span className="hud__who">（{turnWho}）</span>}</>}
         >
           {!readOnly && protectedFlag && <div className="hud__note">両者の初手が終わるまで旗は奪えない</div>}
-          {!readOnly && !protectedFlag && lastNote && <div className="hud__note">{lastNote}</div>}
+          {!readOnly && lastNote && <div className="hud__note">{lastNote}</div>}
         </Hud>
       }
       left={rosterFor('P1')}

@@ -730,3 +730,14 @@
 .bb-note { margin-top: 10px; font: 700 15px var(--font-display); letter-spacing: 0.2em; color: var(--ink-soft); }
 .bb-actions { display: flex; gap: 12px; align-items: center; justify-content: center; }
 .bb-actions .btn { margin-top: 12px; }
+/* 中央の道は、移動ハイライトの下でも縁取りで判別できる。 */
+.board__cell.is-road {
+  border-block: 2px solid #80501e;
+  background-color: #dbad70;
+}
+.board__cell.is-road.is-route { background-color: var(--route); }
+.board__cell.is-pickup {
+  cursor: pointer;
+  outline: 3px dashed #f9d47e;
+  outline-offset: -4px;
+}
