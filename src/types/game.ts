@@ -20,6 +20,14 @@ export interface MonsterDef {
   path: string;
   /** 画像パス（assets/ 以下の相対）。素材が無ければUIが仮図形を表示 */
   image: string;
+  /** モチーフ（例：イノシシ） */
+  motif: string;
+  /** 見た目のメモ（画像を作るときの指示） */
+  look: string;
+  /** この動きになる理由（キャラ付け） */
+  note: string;
+  /** 捕獲に出てくるか。画像ができたら true にする（オンラインでも両者同じ値になるよう、画像の有無ではなくデータで持つ） */
+  playable: boolean;
 }
 
 export interface GameConfig {

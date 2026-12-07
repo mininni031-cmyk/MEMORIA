@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generateAllPatterns, generatePatterns, validatePattern, describePattern, canAppend } from '../engine/patterns';
-import { MONSTERS } from '../data/monsters';
+import { MONSTERS, monstersOfRank } from '../data/monsters';
 
 describe('移動パターン生成', () => {
   it('合計100種類生成される', () => {
@@ -24,14 +24,21 @@ describe('移動パターン生成', () => {
     }
   });
 
-  it('試作キャラ20体：ランク＝経路長、経路は妥当、各ランク4体', () => {
-    expect(MONSTERS).toHaveLength(20);
+  it('魔獣100体：経路100通りに1体ずつ、名前・IDは重複なし', () => {
+    expect(MONSTERS).toHaveLength(100);
+    const all = Object.values(generateAllPatterns(5)).flat().sort();
+    expect(MONSTERS.map((m) => m.path).sort()).toEqual(all);
+    expect(new Set(MONSTERS.map((m) => m.id)).size).toBe(100);
+    expect(new Set(MONSTERS.map((m) => m.name)).size).toBe(100);
     for (const m of MONSTERS) {
       expect(m.path.length).toBe(m.rank);
       expect(validatePattern(m.path, m.rank)).toBeNull();
       expect(m.image).toBe(`assets/monsters/${m.id}.png`);
     }
-    for (let r = 1; r <= 5; r++) expect(MONSTERS.filter((m) => m.rank === r)).toHaveLength(4);
+  });
+
+  it('捕獲に出る魔獣（画像あり）は各ランク4体以上', () => {
+    for (let r = 1; r <= 5; r++) expect(monstersOfRank(r as 1 | 2 | 3 | 4 | 5).length).toBeGreaterThanOrEqual(4);
   });
 
   it('斜め移動・折り返し・2回以上の曲がり・長さ不一致を拒否する', () => {
