@@ -31,6 +31,8 @@ export const GAME_CONFIG: GameConfig = {
   swapStunTurns: 1,
   /** 背負いルール：味方に着地すると背負い、背負ったまま移動できる。背負われた側は自分の経路で降りる */
   allowCarry: true,
+  /** 通り道の味方1体を拾って背負える（背負えるのは合計1体まで） */
+  pickupOnPath: true,
   /** 初手の旗取り制限 */
   firstTurnFlagProtection: true,
   /** 引き分けまでの最大手数 */

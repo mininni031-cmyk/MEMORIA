@@ -27,6 +27,9 @@ interface Anim {
   swapUid?: string;
   /** 一緒に動く上の魔獣（背負っている場合） */
   riderUid?: string;
+  /** 経路の途中で拾う味方と、拾う位置（経路の何歩目か） */
+  pickupUid?: string;
+  pickupStep?: number;
   /** 交換される敵が背負っている魔獣 */
   swapRiderUid?: string;
   from: Coord;
@@ -49,6 +52,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
   const [selected, setSelected] = useState<string | null>(null);
   const [anim, setAnim] = useState<Anim | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
+  const [inspect, setInspect] = useState<string[]>([]);
   const match = useMatchInfo();
   // この画面で今操作できるか（CPU・相手の手番や再生中は不可）
   const canAct = !readOnly && match.controls.includes(b.current) && !match.incoming;
@@ -125,13 +129,15 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
       return;
     }
     setSelected(null);
-    setAnim({ uid: a.uid, route: ev.route, step: -1, swapUid: ev.swapWith?.uid, swapRiderUid: ev.swapWith?.carrying ?? undefined, riderUid: ev.rider?.uid, from: piece.pos, remote: true });
+    setAnim({ uid: a.uid, route: ev.route, step: -1, swapUid: ev.swapWith?.uid, swapRiderUid: ev.swapWith?.carrying ?? undefined, riderUid: ev.rider?.uid, pickupUid: ev.pickup?.uid, pickupStep: ev.pickup ? ev.route.findIndex((c) => sameCoord(c, ev.pickup!.pos)) : undefined, from: piece.pos, remote: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [match.incoming]);
 
   const piecePos = (p: MonsterPiece): Coord => {
     if (!anim) return p.pos;
     if (p.uid === anim.uid || p.uid === anim.riderUid) return anim.step < 0 ? p.pos : anim.route[anim.step];
+    // 通り道の味方：通過した瞬間から背負われて一緒に進む
+    if (p.uid === anim.pickupUid && anim.pickupStep !== undefined && anim.step >= anim.pickupStep) return anim.route[anim.step];
     if ((p.uid === anim.swapUid || p.uid === anim.swapRiderUid) && anim.step >= anim.route.length - 1) return anim.from;
     return p.pos;
   };
@@ -146,6 +152,8 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
       swapUid: opt.ev.swapWith?.uid,
       swapRiderUid: opt.ev.swapWith?.carrying ?? undefined,
       riderUid: opt.ev.rider?.uid,
+      pickupUid: opt.ev.pickup?.uid,
+      pickupStep: opt.ev.pickup ? opt.ev.route.findIndex((c) => sameCoord(c, opt.ev.pickup!.pos)) : undefined,
       from: piece.pos,
     });
   };
@@ -162,10 +170,15 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
     // 背負われている魔獣は下の魔獣の上（後ろ）に小さく描く。移動中の駒は最前面
     const ps = b.pieces
       .filter((p) => sameCoord(piecePos(p), here))
-      .sort((p, q) => Number(!!p.ridingOn) - Number(!!q.ridingOn) || Number(p.uid === anim?.uid) - Number(q.uid === anim?.uid));
+      .sort(
+        (p, q) =>
+          Number(!!p.ridingOn || p.uid === anim?.pickupUid) - Number(!!q.ridingOn || q.uid === anim?.pickupUid) ||
+          Number(p.uid === anim?.uid) - Number(q.uid === anim?.uid),
+      );
     const stacked = ps.length > 1;
     for (const p of ps) {
-      const isRider = stacked && !!p.ridingOn && ps.some((q) => q.uid === p.ridingOn);
+      const isRider =
+        stacked && ((!!p.ridingOn && ps.some((q) => q.uid === p.ridingOn)) || (p.uid === anim?.pickupUid && ps.some((q) => q.uid === anim.uid)));
       const mine = canAct && !anim && p.owner === b.current;
       const cls = [
         'piece-wrap',
@@ -178,7 +191,13 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
         .join(' ');
       nodes.push(
         <div key={p.uid} className={cls}>
-          <Monster defId={p.defId} owner={p.owner} showCard stunned={p.stunTurns > 0} selected={options.some((o) => o.uid === p.uid) && !!selected} />
+          <Monster
+            defId={p.defId}
+            owner={p.owner}
+            showCard={!anim && (options.some((o) => o.uid === p.uid) || inspect.includes(p.uid))}
+            stunned={p.stunTurns > 0}
+            selected={options.some((o) => o.uid === p.uid) && !!selected}
+          />
         </div>,
       );
     }
@@ -201,6 +220,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
       if (j === alt.ev.route.length - 1) cls.push('is-landing-alt');
     }
     if (primary?.ev.blockedAt && sameCoord(primary.ev.blockedAt, here) && !anim) cls.push('is-blocked');
+    if (!anim && [primary, alt].some((o) => o?.ev.legal && o.ev.pickup && sameCoord(o.ev.pickup.pos, here))) cls.push('is-pickup');
     const lm = b.lastMove;
     if (!anim && lm?.route && sameCoord(lm.route[lm.route.length - 1], here)) cls.push('is-last');
     if (canAct && !anim && ownAt(here).length > 0) cls.push('is-own');
@@ -240,6 +260,8 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
   };
 
   const onHover = (cell: Coord | null) => {
+    // 動きカードはカーソルを乗せた魔獣だけに出す（相手の魔獣も確認できる）
+    setInspect(cell && !anim ? b.pieces.filter((q) => sameCoord(q.pos, cell)).map((q) => q.uid) : []);
     if (!canAct || anim) return;
     const own = cell ? ownAt(cell) : [];
     setHovered(own.length ? own[0].uid : null);
@@ -344,7 +366,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
         cellClass={cellClass}
         onCellClick={readOnly ? undefined : onCell}
         onCellContextMenu={readOnly ? undefined : () => setSelected(null)}
-        onCellHover={readOnly ? undefined : onHover}
+        onCellHover={onHover}
         cellBadge={cellBadge}
         overlay={boardOverlay}
         flip={flip}

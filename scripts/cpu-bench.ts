@@ -1,4 +1,5 @@
 // CPUの強さ確認: npx vite-node scripts/cpu-bench.ts [試合数] [P1:normal|hard|random] [P2:...]
+import { GAME_CONFIG } from '../src/data/gameConfig';
 import type { Action, GameState, PlayerId } from '../src/types/game';
 import { applyAction, createInitialState } from '../src/engine/gameState';
 import { legalMoves } from '../src/engine/collision';
@@ -10,7 +11,7 @@ const res = { P1: 0, P2: 0, draw: 0 } as Record<string, number>;
 const reasons: Record<string, number> = {};
 let ms = 0, moves = 0;
 for (let g = 0; g < N; g++) {
-  let s: GameState = createInitialState(g * 7 + 3);
+  let s: GameState = createInitialState(g * 7 + 3, { ...GAME_CONFIG, pickupOnPath: process.env.PICK !== '0' });
   const act = (a: Action) => (s = applyAction(s, a));
   act({ type: 'START_GAME' });
   while (s.phase === 'capture') {

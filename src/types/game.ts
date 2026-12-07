@@ -36,6 +36,8 @@ export interface GameConfig {
   swapStunTurns: number;
   /** 味方に着地するとその味方を背負える（背負ったまま移動、背負われた側は降りて移動） */
   allowCarry: boolean;
+  /** 移動経路の途中にいる味方1体を拾って背負える（背負えるのは合計1体まで） */
+  pickupOnPath: boolean;
   /** 両者が最初の手番を終えるまで敵の旗への着地を禁止 */
   firstTurnFlagProtection: boolean;
   /** バトルの最大手数（パス含む）。到達で引き分け */

@@ -44,8 +44,10 @@ export interface MoveEvaluation {
   outcome?: MoveOutcome;
   /** swap の相手（2体重なっていれば下の魔獣） */
   swapWith?: MonsterPiece;
-  /** carry で背負う味方 */
+  /** carry で背負う味方（着地点） */
   carryTarget?: MonsterPiece;
+  /** 経路の途中で拾って背負う味方 */
+  pickup?: MonsterPiece;
   /** 背負われていた魔獣が降りる移動か */
   dismount?: boolean;
   /** 一緒に運ばれる上の魔獣 */
@@ -70,34 +72,44 @@ export function evaluateMove(
 
   if (piece.stunTurns > 0) return { ...base, legal: false, reason: 'stunned' };
 
-  // 経路途中：駒・旗があれば通過不可（飛び越え禁止）。出発マス（自分・背負い相手）は除く
+  // 経路途中：敵・旗・2体目の味方があれば通過不可（飛び越え禁止）。出発マスは除く
+  // 味方1体なら拾って背負ったまま進む（背負えるのは合計1体まで）
+  let pickup: MonsterPiece | undefined;
   for (let i = 0; i < route.length - 1; i++) {
     const cell = route[i];
     if (sameCoord(cell, piece.pos)) continue;
     const occ = occupantAt(battle, cell);
-    if (occ.kind !== 'empty') return { ...base, legal: false, reason: 'pathBlocked', blockedAt: cell };
+    if (occ.kind === 'empty') continue;
+    const canPick =
+      config.allowCarry && config.pickupOnPath && occ.kind === 'monster' && occ.piece.owner === player && !occ.rider && !occ.piece.carrying && !piece.carrying && !pickup;
+    if (canPick) {
+      pickup = occ.piece;
+      continue;
+    }
+    return { ...base, legal: false, reason: 'pathBlocked', blockedAt: cell };
   }
+  const withPick = { ...base, pickup };
 
   const landing = route[route.length - 1];
-  if (sameCoord(landing, piece.pos)) return { ...base, legal: true, outcome: 'move' };
+  if (sameCoord(landing, piece.pos)) return { ...withPick, legal: true, outcome: 'move' };
   const occ = occupantAt(battle, landing);
-  if (occ.kind === 'empty') return { ...base, legal: true, outcome: 'move' };
+  if (occ.kind === 'empty') return { ...withPick, legal: true, outcome: 'move' };
 
   if (occ.kind === 'monster') {
     if (occ.piece.owner === player) {
       // 味方：背負いルールが有効で、自分が誰も背負っておらず、相手が1体だけなら背負う
-      const canCarry = config.allowCarry && !piece.carrying && !occ.rider && !occ.piece.carrying;
-      if (canCarry) return { ...base, legal: true, outcome: 'carry', carryTarget: occ.piece };
-      return { ...base, legal: false, reason: 'ownMonster', blockedAt: landing };
+      const canCarry = config.allowCarry && !piece.carrying && !pickup && !occ.rider && !occ.piece.carrying;
+      if (canCarry) return { ...withPick, legal: true, outcome: 'carry', carryTarget: occ.piece };
+      return { ...withPick, legal: false, reason: 'ownMonster', blockedAt: landing };
     }
-    if (dismount) return { ...base, legal: false, reason: 'dismountSwap', blockedAt: landing };
-    return { ...base, legal: true, outcome: 'swap', swapWith: occ.piece };
+    if (dismount) return { ...withPick, legal: false, reason: 'dismountSwap', blockedAt: landing };
+    return { ...withPick, legal: true, outcome: 'swap', swapWith: occ.piece };
   }
 
   // 旗
-  if (occ.owner === player) return { ...base, legal: false, reason: 'ownFlag', blockedAt: landing };
-  if (isFlagProtected(battle, config)) return { ...base, legal: false, reason: 'flagProtected', blockedAt: landing };
-  return { ...base, legal: true, outcome: 'win' };
+  if (occ.owner === player) return { ...withPick, legal: false, reason: 'ownFlag', blockedAt: landing };
+  if (isFlagProtected(battle, config)) return { ...withPick, legal: false, reason: 'flagProtected', blockedAt: landing };
+  return { ...withPick, legal: true, outcome: 'win' };
 }
 
 export function legalMoves(battle: BattleState, player: PlayerId, config: GameConfig): string[] {
@@ -113,7 +125,7 @@ export function hasLegalMove(battle: BattleState, player: PlayerId, config: Game
 export const BLOCK_REASON_TEXT: Record<BlockReason, string> = {
   notYourPiece: '自分のモンスターではありません',
   stunned: '位置交換されたため、このターンは動けません',
-  pathBlocked: '経路の途中に駒または旗があります',
+  pathBlocked: '経路の途中に敵・旗、または2体目の味方がいます',
   ownMonster: '着地点に味方がいます（背負えるのは1体まで）',
   ownFlag: '着地点に自分の旗があります',
   flagProtected: '両者の最初の手番が終わるまで旗は取れません',

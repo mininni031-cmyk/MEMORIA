@@ -71,6 +71,7 @@ export function applyMove(state: GameState, player: PlayerId, uid: string): Game
     moving.add(ev.rider.uid);
     lastMove.riderUid = ev.rider.uid;
   }
+  if (ev.pickup) moving.add(ev.pickup.uid);
 
   let pieces = battle.pieces.map((p) => (moving.has(p.uid) ? { ...p, pos: landing } : p));
 
@@ -83,8 +84,9 @@ export function applyMove(state: GameState, player: PlayerId, uid: string): Game
     lastMove.dismount = true;
   }
 
-  if (ev.outcome === 'carry' && ev.carryTarget) {
-    const t = ev.carryTarget.uid;
+  const carried = ev.pickup ?? (ev.outcome === 'carry' ? ev.carryTarget : undefined);
+  if (carried) {
+    const t = carried.uid;
     pieces = pieces.map((p) => (p.uid === uid ? { ...p, carrying: t } : p.uid === t ? { ...p, ridingOn: uid } : p));
     lastMove.carriedUid = t;
   }

@@ -5,17 +5,18 @@ import { mustPass } from '../engine/battle';
 import { battleState, pos } from './helpers';
 
 describe('衝突判定', () => {
-  it('経路途中に味方・敵・旗があると移動不可（飛び越え禁止）', () => {
+  it('経路途中に敵・旗があると移動不可（飛び越え禁止）。拾い背負い無しなら味方も不可', () => {
     // R3_01 UUU: (4,6)->(4,5)->(4,4)->(4,3)
-    for (const blocker of [
-      { owner: 'P1' as const, defId: 'R1_01' },
-      { owner: 'P2' as const, defId: 'R1_01' },
-    ]) {
+    for (const [blocker, config] of [
+      [{ owner: 'P1' as const, defId: 'R1_01' }, { pickupOnPath: false }],
+      [{ owner: 'P2' as const, defId: 'R1_01' }, {}],
+    ] as const) {
       const s = battleState({
         pieces: [
           { owner: 'P1', defId: 'R3_01', pos: { x: 4, y: 6 } },
           { ...blocker, pos: { x: 4, y: 4 } },
         ],
+        config,
       });
       const ev = evaluateMove(s.battle!, 'P1:R3_01', s.config);
       expect(ev.legal).toBe(false);
