@@ -7,7 +7,7 @@ export function Brand() {
   return <img className="brand" src={resolveAsset('assets/icons/memoria.svg')!} alt="MEMORIA" />;
 }
 
-export type MenuChoice = { kind: 'cpu'; level: CpuLevel } | { kind: 'online' } | { kind: 'local' };
+export type MenuChoice = { kind: 'cpu'; level: CpuLevel } | { kind: 'online' } | { kind: 'local' } | { kind: 'watch' };
 
 export function TitleScreen({ reveal, answer, onChoose }: { reveal: number; answer: number; onChoose: (c: MenuChoice) => void }) {
   const [level, setLevel] = useState<CpuLevel>(() => (localStorage.getItem('memoria:cpu') as CpuLevel) || 'normal');
@@ -63,6 +63,9 @@ export function TitleScreen({ reveal, answer, onChoose }: { reveal: number; answ
           </button>
           <button className="btn btn--title btn--ghost" onClick={() => onChoose({ kind: 'local' })}>
             ふたりで対戦（同じPC）
+          </button>
+          <button className="menu__sub" onClick={() => onChoose({ kind: 'watch' })}>
+            CPU同士の対戦を観る
           </button>
         </div>
       </div>

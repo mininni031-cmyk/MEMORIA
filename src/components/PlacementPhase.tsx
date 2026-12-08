@@ -347,6 +347,9 @@ export function PlacementPhase({ state, dispatch, dispatchMany }: Props) {
     return <PlacementBoard state={local} dispatch={shadowDispatch} waiting={submitted ? '相手の布陣を待っています…' : null} />;
   }
 
+  if (kind === 'watch' && pl.stage !== 'reveal') {
+    return <PlacementBoard state={{ ...state, placement: { ...pl, stage: 'placing' } }} dispatch={() => false} waiting={`${pl.current === 'P1' ? '青' : '紅'}の陣が布陣中…`} />;
+  }
   if (kind === 'cpu' && pl.stage !== 'reveal' && pl.current !== 'P1') {
     return <PlacementBoard state={{ ...state, placement: { ...pl, current: 'P1', stage: 'placing' } }} dispatch={() => false} waiting="CPUが布陣中…" />;
   }

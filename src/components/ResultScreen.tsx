@@ -23,7 +23,7 @@ export function ResultScreen({ state, dispatch }: { state: GameState; dispatch: 
     return () => window.removeEventListener('keydown', onKey);
   }, [match]);
 
-  const solo = match.mode.kind !== 'local';
+  const solo = match.mode.kind === 'cpu' || match.mode.kind === 'online';
   const meWon = solo && r.winner === match.controls[0];
   const title = !r.winner ? '引き分け' : solo ? (meWon ? 'あなたの勝利' : 'あなたの敗北') : `${PLAYER_NAME[r.winner]}の勝利`;
 

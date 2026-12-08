@@ -767,3 +767,5 @@
   .grass.is-rustling .grass__svg,
   .grass.is-rustling .grass__img { animation: none; }
 }
+.menu__sub { align-self: center; margin-top: 2px; background: none; border: 0; color: var(--text-dim); font: 700 14px var(--font-body); letter-spacing: 0.1em; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+.menu__sub:hover { color: var(--gold-hi); }

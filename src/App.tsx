@@ -11,12 +11,24 @@ import { ResultScreen } from './components/ResultScreen';
 import { BoardBanner, ErrorToast, Hud, KeyHint, Roster, Stage } from './components/common';
 import { GAME_CONFIG } from './data/gameConfig';
 import { isValidCode, normalizeCode } from './net/protocol';
+import type { CpuLevel } from './ai/cpu';
+
+/** ?rec 付きは録画用：画面の端の操作ボタンを出さない */
+const REC = new URLSearchParams(window.location.search).has('rec');
 
 type Screen = { kind: 'menu' } | { kind: 'lobby' } | { kind: 'match'; mode: MatchMode; id: number };
 
 /** URL の ?room=合言葉 で招待された部屋に直接入る */
 function initialScreen(): Screen {
-  const code = normalizeCode(new URLSearchParams(window.location.search).get('room') ?? '');
+  const params = new URLSearchParams(window.location.search);
+  // ?watch=hard-normal で CPU同士の観戦（動画の録画用）
+  const watch = params.get('watch');
+  if (watch !== null) {
+    const [a, b] = watch.split('-');
+    const lv = (x?: string): CpuLevel => (x === 'normal' ? 'normal' : 'hard');
+    return { kind: 'match', mode: { kind: 'watch', levels: { P1: lv(a), P2: lv(b ?? a) } }, id: 0 };
+  }
+  const code = normalizeCode(params.get('room') ?? '');
   return isValidCode(code) ? { kind: 'match', mode: { kind: 'online', code }, id: 0 } : { kind: 'menu' };
 }
 
@@ -36,6 +48,7 @@ export default function App() {
 
   const choose = useCallback((c: MenuChoice) => {
     if (c.kind === 'online') setScreen({ kind: 'lobby' });
+    else if (c.kind === 'watch') setScreen({ kind: 'match', mode: { kind: 'watch', levels: { P1: 'hard', P2: 'hard' } }, id: Date.now() });
     else setScreen({ kind: 'match', mode: c.kind === 'cpu' ? { kind: 'cpu', level: c.level } : { kind: 'local' }, id: Date.now() });
   }, []);
 
@@ -135,9 +148,11 @@ function Match({ mode, onLeave }: { mode: MatchMode; onLeave: () => void }) {
     <MatchContext.Provider value={info}>
       <div className="match" data-phase={state.phase}>
         {content}
-        <button className="match__quit" onClick={info.leave} title="メニューへ戻る">
-          メニュー
-        </button>
+        {!REC && (
+          <button className="match__quit" onClick={info.leave} title="メニューへ戻る">
+            メニュー
+          </button>
+        )}
         {o && (!o.peerOnline || o.status !== 'open') && state.phase !== 'result' && (
           <div className="netbar" role="status">
             {o.status !== 'open' ? 'サーバーに再接続しています…' : '相手の接続が切れました。戻るのを待っています…'}

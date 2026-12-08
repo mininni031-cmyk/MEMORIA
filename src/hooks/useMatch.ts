@@ -8,7 +8,12 @@ import { RoomConnection, type ConnStatus } from '../net/online';
 import type { ServerMsg } from '../net/protocol';
 import { newSeed } from './useGame';
 
-export type MatchMode = { kind: 'local' } | { kind: 'cpu'; level: CpuLevel } | { kind: 'online'; code: string };
+export type MatchMode =
+  | { kind: 'local' }
+  | { kind: 'cpu'; level: CpuLevel }
+  | { kind: 'online'; code: string }
+  /** CPU同士の観戦（動画用）。P1・P2 それぞれの強さ */
+  | { kind: 'watch'; levels: Record<PlayerId, CpuLevel> };
 
 export interface OnlineInfo {
   code: string;
@@ -219,9 +224,12 @@ export function useMatch(mode: MatchMode, onLeave: () => void) {
     const st = stateRef.current;
     const timers: number[] = [];
     const later = (ms: number, f: () => void) => timers.push(window.setTimeout(f, ms));
-    const isCpu = mode.kind === 'cpu';
-    const cpuSide: PlayerId = 'P2';
-    const mine = (p: PlayerId) => (isCpu ? p === 'P1' : p === meRef.current);
+    const isCpu = mode.kind === 'cpu' || mode.kind === 'watch';
+    // CPUが受け持つ陣営と、その強さ
+    const cpuSides: PlayerId[] = mode.kind === 'watch' ? ['P1', 'P2'] : mode.kind === 'cpu' ? ['P2'] : [];
+    const levelOf = (p: PlayerId): CpuLevel => (mode.kind === 'watch' ? mode.levels[p] : mode.kind === 'cpu' ? mode.level : 'normal');
+    const isCpuSide = (p: PlayerId) => cpuSides.includes(p);
+    const mine = (p: PlayerId) => (mode.kind === 'watch' ? false : mode.kind === 'cpu' ? p === 'P1' : p === meRef.current);
 
     if (mode.kind === 'online' && online?.stage !== 'playing') return;
 
@@ -231,19 +239,21 @@ export function useMatch(mode: MatchMode, onLeave: () => void) {
       later(AUTO_STEP_MS.beginPlacement, () => dispatch({ type: 'BEGIN_PLACEMENT' }));
     } else if (st.phase === 'capture' && isCpu) {
       const c = st.capture!;
-      if (c.stage === 'answer' && c.currentPlayer === cpuSide) {
+      if (c.stage === 'answer' && isCpuSide(c.currentPlayer)) {
+        const side = c.currentPlayer;
         const first = c.lastResult === null && c.missCount === 0 && !c.capturedBy.P1 && !c.capturedBy.P2;
         const wait = (first ? UI_TIMING.hideAnimMs : 0) + AUTO_STEP_MS.cpuCaptureMin + Math.random() * AUTO_STEP_MS.cpuCaptureJitter;
-        later(wait, () => applyNow({ type: 'SUBMIT_ANSWER', player: cpuSide, answer: chooseCaptureCell(stateRef.current, mode.level) }));
+        later(wait, () => applyNow({ type: 'SUBMIT_ANSWER', player: side, answer: chooseCaptureCell(stateRef.current, levelOf(side)) }));
       }
     } else if (st.phase === 'placement') {
       const p = st.placement!;
       if (p.stage === 'reveal') {
         later(AUTO_STEP_MS.startBattle, () => dispatch({ type: 'START_BATTLE' }));
-      } else if (isCpu && p.current === 'P1' && p.stage === 'handoff') {
+      } else if (mode.kind === 'cpu' && p.current === 'P1' && p.stage === 'handoff') {
         applyNow({ type: 'START_PLACING', player: 'P1' }); // 自分の番は受け渡し画面を出さない
-      } else if (isCpu && p.current === cpuSide) {
-        later(400, () => {
+      } else if (isCpuSide(p.current)) {
+        const cpuSide = p.current;
+        later(mode.kind === 'watch' ? 1200 : 400, () => {
           const cur = stateRef.current;
           const acts: Action[] = [];
           if (cur.placement!.stage === 'handoff') acts.push({ type: 'START_PLACING', player: cpuSide });
@@ -254,9 +264,9 @@ export function useMatch(mode: MatchMode, onLeave: () => void) {
       }
     } else if (st.phase === 'battle') {
       const cur = st.battle!.current;
-      if (isCpu && cur === cpuSide) {
+      if (isCpuSide(cur)) {
         later(AUTO_STEP_MS.cpuThink, () => {
-          const a = chooseBattleAction(stateRef.current, mode.level);
+          const a = chooseBattleAction(stateRef.current, levelOf(cur));
           if (a.type === 'MOVE') setInc(a);
           else applyNow(a);
         });
@@ -278,11 +288,11 @@ export function useMatch(mode: MatchMode, onLeave: () => void) {
     onLeave();
   }, [onLeave]);
 
-  const controls: PlayerId[] = mode.kind === 'local' ? ['P1', 'P2'] : mode.kind === 'cpu' ? ['P1'] : [me];
+  const controls: PlayerId[] = mode.kind === 'local' ? ['P1', 'P2'] : mode.kind === 'cpu' ? ['P1'] : mode.kind === 'watch' ? [] : [me];
   const info: MatchInfo = {
     mode,
     controls,
-    viewer: mode.kind === 'local' ? null : mode.kind === 'cpu' ? 'P1' : me,
+    viewer: mode.kind === 'local' ? null : mode.kind === 'cpu' || mode.kind === 'watch' ? 'P1' : me,
     incoming,
     onIncomingDone,
     rejectTick,
@@ -290,7 +300,18 @@ export function useMatch(mode: MatchMode, onLeave: () => void) {
     rematchReady,
     leave,
     online,
-    labelOf: (p) => (mode.kind === 'local' ? '' : mode.kind === 'cpu' ? (p === 'P1' ? 'あなた' : 'CPU') : p === me ? 'あなた' : '相手'),
+    labelOf: (p) =>
+      mode.kind === 'local'
+        ? ''
+        : mode.kind === 'watch'
+          ? `CPU・${mode.levels[p] === 'hard' ? 'つよい' : 'ふつう'}`
+          : mode.kind === 'cpu'
+            ? p === 'P1'
+              ? 'あなた'
+              : 'CPU'
+            : p === me
+              ? 'あなた'
+              : '相手',
   };
 
   return { state: stateRef.current, dispatch, dispatchMany, error, clearError: () => setError(null), info };
