@@ -20,4 +20,4 @@ export function resolveAsset(path: string): string | null {
 
 export const monsterImage = (def: MonsterDef) => resolveAsset(def.image);
 export const flagImage = (owner: PlayerId) => resolveAsset(`assets/flags/${owner === 'P1' ? 'blue' : 'red'}_flag.png`);
-export const boardBackground = () => resolveAsset('assets/backgrounds/stone_board.png');
+export const boardBackground = () => resolveAsset('assets/backgrounds/stone_board.webp');

@@ -121,8 +121,13 @@ function evaluate(state: GameState, me: PlayerId): number {
   return s;
 }
 
+/** 1手の思考で調べる局面数の上限（遅い端末で固まらないように） */
+const NODE_BUDGET = 6000;
+let nodes = 0;
+
 function search(state: GameState, me: PlayerId, depth: number, alpha: number, beta: number): number {
-  if (depth === 0 || state.phase !== 'battle') return evaluate(state, me);
+  nodes++;
+  if (depth === 0 || state.phase !== 'battle' || nodes > NODE_BUDGET) return evaluate(state, me);
   const maximizing = state.battle!.current === me;
   const moves = battleMoves(state);
   let best = maximizing ? -Infinity : Infinity;
@@ -146,6 +151,7 @@ function search(state: GameState, me: PlayerId, depth: number, alpha: number, be
 export function chooseBattleAction(state: GameState, level: CpuLevel, rand: () => number = Math.random): Action {
   const me = state.battle!.current;
   const { depth, noise } = CPU_PARAMS[level];
+  nodes = 0;
   let best: Action | null = null;
   let bestV = -Infinity;
   for (const a of battleMoves(state)) {

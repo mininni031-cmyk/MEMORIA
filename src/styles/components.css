@@ -160,7 +160,7 @@
     radial-gradient(circle at 6px calc(100% - 6px), var(--gold-hi) 2px, transparent 3px) bottom left / 50% 50% no-repeat,
     radial-gradient(circle at calc(100% - 6px) calc(100% - 6px), var(--gold-hi) 2px, transparent 3px) bottom right / 50% 50% no-repeat;
 }
-.board-frame--empty { background-image: linear-gradient(rgba(10, 12, 12, 0.35), rgba(10, 12, 12, 0.35)), url('../assets/backgrounds/stone_board.png'); background-size: cover; padding: 0; }
+.board-frame--empty { background-image: linear-gradient(rgba(10, 12, 12, 0.35), rgba(10, 12, 12, 0.35)), url('../assets/backgrounds/stone_board.webp'); background-size: cover; padding: 0; }
 .board {
   display: grid;
   grid-template-columns: repeat(var(--board-n), 1fr);
@@ -510,7 +510,7 @@
 
 /* ---------- 草むら（捕獲フェーズ） ---------- */
 .grass { display: grid; place-items: end center; pointer-events: none; }
-.grass__img, .grass__svg { width: 84%; height: 84%; object-fit: contain; filter: drop-shadow(0 2px 1px rgba(30, 40, 10, 0.35)); transform-origin: 50% 90%; }
+.grass__img, .grass__svg { width: 84%; height: 84%; object-fit: contain; transform-origin: 50% 90%; }
 .grass.is-rustling .grass__svg, .grass.is-rustling .grass__img { animation: rustle 0.32s ease-in-out infinite alternate; animation-delay: inherit; }
 @keyframes rustle {
   from { transform: rotate(-6deg) scaleY(0.96); }
@@ -748,4 +748,22 @@
   border-radius: 9px;
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* ============================================================
+   スマホ・タブレット（タッチ操作）向けの軽量化
+   影のフィルターや常時アニメはGPU負荷が高く、端末によっては落ちるため外す
+   ============================================================ */
+@media (hover: none), (pointer: coarse) {
+  .monster__img,
+  .flag__img,
+  .flag__placeholder,
+  .piece-wrap.is-rider .monster__body,
+  .curtain__crest { filter: none !important; }
+  .btn:hover:not(:disabled),
+  .dpad__btn:hover:not(:disabled) { filter: none; }
+  .board__cell.is-target { animation: none; box-shadow: inset 0 0 0 3px var(--gold-hi); }
+  .title__press,
+  .grass.is-rustling .grass__svg,
+  .grass.is-rustling .grass__img { animation: none; }
 }

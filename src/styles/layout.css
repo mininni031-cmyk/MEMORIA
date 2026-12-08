@@ -14,8 +14,8 @@ body::before {
   position: fixed;
   inset: -40px;
   z-index: -2;
-  background: url('../assets/backgrounds/title_ruins.webp') center / cover;
-  filter: blur(14px) saturate(0.8) brightness(0.42);
+  /* ぼかし・暗さは画像に焼き込み済み（CSSのblurはスマホで非常に重いため使わない） */
+  background: url('../assets/backgrounds/title_ruins_blur.webp') center / cover;
 }
 body::after {
   content: '';

@@ -13,7 +13,7 @@
 
 ## 入れ方
 
-1. ファイル名を ID にして `src/assets/monsters/<ID>.png` に置く（例：`R2_05.png`）
+1. ファイル名を ID にして `src/assets/monsters/` に置く（例：`R2_05.png`）。ゲームに入れるときは 512×512 の WebP（`R2_05.webp`）に変換する（軽量化のため）
 2. `src/data/monsters.ts` のその行の最後の `false` を `true` にする（捕獲に出てくるようになる）
 3. シートの「画像」列を「済」にする
 
