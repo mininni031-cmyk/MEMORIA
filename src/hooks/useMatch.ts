@@ -80,7 +80,8 @@ export const WATCH_MS = { capture: 1100, placement: 2200, move: 1300, keyMove: 2
  * 対局の進行役。同じPC・CPU・オンラインの違いをここに閉じ込め、
  * 画面側は dispatch と MatchInfo だけを見る。
  */
-export function useMatch(mode: MatchMode, onLeave: () => void) {
+/** ready=false の間は対局を始めない（観戦動画の冒頭で遊び方を見せる間） */
+export function useMatch(mode: MatchMode, onLeave: () => void, ready = true) {
   const stateRef = useRef<GameState>(createInitialState(newSeed()));
   const appliedRef = useRef(0); // 適用済みアクション数（オンラインの at に使う）
   const queueRef = useRef<Action[]>([]); // サーバーから届いて未適用の操作
@@ -243,7 +244,7 @@ export function useMatch(mode: MatchMode, onLeave: () => void) {
     if (mode.kind === 'online' && online?.stage !== 'playing') return;
 
     if (st.phase === 'title') {
-      later(isCpu ? 0 : 300, () => dispatch({ type: 'START_GAME' }));
+      if (ready) later(isCpu ? 0 : 300, () => dispatch({ type: 'START_GAME' }));
     } else if (st.phase === 'teamComplete') {
       later(AUTO_STEP_MS.beginPlacement, () => dispatch({ type: 'BEGIN_PLACEMENT' }));
     } else if (st.phase === 'capture' && isCpu) {
@@ -296,7 +297,7 @@ export function useMatch(mode: MatchMode, onLeave: () => void) {
     }
     return () => timers.forEach((t) => window.clearTimeout(t));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stepKey, incoming, mode]);
+  }, [stepKey, incoming, mode, ready]);
 
   const rematch = useCallback(() => {
     if (mode.kind === 'online') connRef.current?.send({ t: 'rematch' });

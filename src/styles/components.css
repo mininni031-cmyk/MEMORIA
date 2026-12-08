@@ -791,3 +791,67 @@
 .commentary.is-key { box-shadow: 0 0 0 1px #000, 0 0 0 3px var(--gold-hi), 0 0 24px rgba(244, 220, 156, 0.45); }
 .commentary.is-key .commentary__text { color: var(--gold-hi); }
 .is-tall .commentary { bottom: 540px; width: 860px; font-size: 24px; }
+
+/* 遊び方 */
+.menu__subs { display: flex; justify-content: center; gap: 28px; }
+.howto { position: relative; height: 100%; display: grid; place-items: center; overflow: hidden; }
+.howto__panel {
+  position: relative;
+  width: 1240px;
+  padding: 34px 46px 30px;
+  background: linear-gradient(rgba(26, 21, 14, 0.93), rgba(16, 13, 9, 0.95));
+  box-shadow: 0 0 0 1px #000, 0 0 0 3px rgba(210, 173, 98, 0.55), 0 24px 60px rgba(0, 0, 0, 0.6);
+  animation: fade-in 0.35s;
+}
+.howto__head { display: flex; align-items: center; justify-content: space-between; }
+.howto__head .brand { width: 220px; filter: brightness(0) invert(0.92) sepia(0.4); }
+.howto__count { font: 700 18px var(--font-latin); color: var(--text-dim); letter-spacing: 0.2em; }
+.howto__content { display: grid; grid-template-columns: 1fr 470px; gap: 44px; align-items: center; margin-top: 18px; min-height: 470px; }
+.howto__kicker { font: 700 16px var(--font-latin); letter-spacing: 0.35em; color: var(--bronze); }
+.howto__title { margin: 8px 0 18px; font: 800 48px/1.25 var(--font-display); color: var(--gold-hi); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6); }
+.howto__body p { margin: 0 0 14px; font: 500 24px/1.75 var(--font-body); color: var(--parch); }
+.howto__body strong { color: var(--gold-hi); }
+.howto__art { display: grid; place-items: center; }
+.howto__trio { display: flex; gap: 12px; align-items: flex-end; }
+.howto__mon { width: 130px; height: 130px; object-fit: contain; filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.5)); }
+.howto__trio .howto__mon:nth-child(2) { width: 150px; height: 150px; }
+.howto__trio .howto__mon:nth-child(3) { width: 175px; height: 175px; }
+.howto__dots { display: flex; justify-content: center; gap: 10px; margin-top: 18px; }
+.howto__dots span { width: 10px; height: 10px; border-radius: 50%; background: rgba(210, 173, 98, 0.3); }
+.howto__dots span.is-on { background: var(--gold-hi); }
+.howto__nav { display: flex; justify-content: flex-end; gap: 12px; margin-top: 14px; }
+.mini { margin: 0; }
+.mini__grid {
+  display: grid;
+  width: 440px;
+  aspect-ratio: 1;
+  gap: 3px;
+  padding: 8px;
+  background: url('../assets/backgrounds/stone_board.webp') center / cover;
+  box-shadow: 0 0 0 2px #000, 0 0 0 4px rgba(210, 173, 98, 0.6);
+}
+.mini__cell { position: relative; display: grid; place-items: center; background: rgba(240, 222, 180, 0.35); box-shadow: inset 0 0 0 1px rgba(90, 70, 40, 0.35); }
+.mini__cell > * { grid-area: 1 / 1; }
+.mini__cell .grass { width: 100%; height: 100%; display: grid; place-items: center; }
+.mini__cell .flag { width: 70%; height: 70%; }
+.mini__mon { width: 92%; height: 92%; object-fit: contain; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.45)); z-index: 1; }
+.mini__mon--p2 { transform: rotate(0deg); }
+.mini__cell.is-mon--p2 { background: rgba(204, 74, 62, 0.25); }
+.mini__cell.is-path { background: rgba(255, 200, 90, 0.6); box-shadow: inset 0 0 0 2px rgba(150, 100, 30, 0.8); }
+.mini__cell.is-path::after { content: ''; width: 22%; aspect-ratio: 1; border-radius: 50%; background: #8a5a14; box-shadow: 0 0 0 3px rgba(255, 230, 170, 0.8); }
+.mini__cell.is-land { background: rgba(255, 196, 80, 0.75); box-shadow: inset 0 0 0 3px var(--gold-hi); }
+.mini__cell.is-swap { box-shadow: inset 0 0 0 3px var(--p2); background: rgba(204, 74, 62, 0.35); }
+.mini__cell.is-pick { box-shadow: inset 0 0 0 3px var(--gold-hi); background: rgba(255, 214, 120, 0.5); }
+.mini__label {
+  position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); z-index: 2;
+  padding: 0 6px; background: #2a1d0a; color: var(--gold-hi); font: 800 13px/20px var(--font-body); white-space: nowrap; border-radius: 10px;
+}
+.mini figcaption { margin-top: 12px; text-align: center; font: 700 20px var(--font-body); color: var(--gold-hi); }
+
+/* 縦レイアウト */
+.is-tall .howto__panel { width: 860px; padding: 28px 30px; }
+.is-tall .howto__content { grid-template-columns: 1fr; gap: 26px; min-height: 1150px; align-content: center; }
+.is-tall .howto__art { order: -1; }
+.is-tall .mini__grid { width: 560px; }
+.is-tall .howto__title { font-size: 52px; }
+.is-tall .howto__body p { font-size: 28px; }

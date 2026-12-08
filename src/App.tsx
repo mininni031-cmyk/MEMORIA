@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Flag } from './components/Flag';
 import { TitleScreen, type MenuChoice } from './components/TitleScreen';
 import { OnlineLobby, RoomWaiting } from './components/OnlineLobby';
+import { HowToPlay } from './components/HowToPlay';
 import { ScaledViewport } from './components/ScaledViewport';
 import { MatchContext, useMatch, type MatchMode } from './hooks/useMatch';
 import { CapturePhase } from './components/CapturePhase';
@@ -16,7 +17,7 @@ import type { CpuLevel } from './ai/cpu';
 /** ?rec 付きは録画用：画面の端の操作ボタンを出さない */
 const REC = new URLSearchParams(window.location.search).has('rec');
 
-type Screen = { kind: 'menu' } | { kind: 'lobby' } | { kind: 'match'; mode: MatchMode; id: number };
+type Screen = { kind: 'menu' } | { kind: 'howto' } | { kind: 'lobby' } | { kind: 'match'; mode: MatchMode; id: number };
 
 /** URL の ?room=合言葉 で招待された部屋に直接入る */
 function initialScreen(): Screen {
@@ -48,6 +49,7 @@ export default function App() {
 
   const choose = useCallback((c: MenuChoice) => {
     if (c.kind === 'online') setScreen({ kind: 'lobby' });
+    else if (c.kind === 'howto') setScreen({ kind: 'howto' });
     else if (c.kind === 'watch') setScreen({ kind: 'match', mode: { kind: 'watch', levels: { P1: 'hard', P2: 'hard' } }, id: Date.now() });
     else setScreen({ kind: 'match', mode: c.kind === 'cpu' ? { kind: 'cpu', level: c.level } : { kind: 'local' }, id: Date.now() });
   }, []);
@@ -55,6 +57,8 @@ export default function App() {
   let content;
   if (screen.kind === 'menu') {
     content = <TitleScreen reveal={GAME_CONFIG.revealSeconds} answer={GAME_CONFIG.answerSeconds} onChoose={choose} />;
+  } else if (screen.kind === 'howto') {
+    content = <HowToPlay onDone={toMenu} />;
   } else if (screen.kind === 'lobby') {
     content = <OnlineLobby onJoin={(code) => setScreen({ kind: 'match', mode: { kind: 'online', code }, id: Date.now() })} onBack={toMenu} />;
   } else {
@@ -74,7 +78,9 @@ export default function App() {
 }
 
 function Match({ mode, onLeave }: { mode: MatchMode; onLeave: () => void }) {
-  const { state, dispatch, dispatchMany, error, clearError, info } = useMatch(mode, onLeave);
+  // 観戦（動画用）は最初に遊び方を流してから対局を始める
+  const [introDone, setIntroDone] = useState(mode.kind !== 'watch');
+  const { state, dispatch, dispatchMany, error, clearError, info } = useMatch(mode, onLeave, introDone);
   const isLocal = mode.kind === 'local';
 
   // 同じPC：すぐ開始。編成完了画面は Enter で進む
@@ -95,6 +101,8 @@ function Match({ mode, onLeave }: { mode: MatchMode; onLeave: () => void }) {
   if (info.online && info.online.stage !== 'playing') {
     return <RoomWaiting info={info.online} onLeave={info.leave} />;
   }
+
+  if (!introDone) return <HowToPlay auto onDone={() => setIntroDone(true)} />;
 
   let content;
   switch (state.phase) {
