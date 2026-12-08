@@ -765,3 +765,29 @@
 }
 .menu__sub { align-self: center; margin-top: 2px; background: none; border: 0; color: var(--text-dim); font: 700 14px var(--font-body); letter-spacing: 0.1em; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
 .menu__sub:hover { color: var(--gold-hi); }
+
+/* 観戦モードの解説字幕 */
+.commentary {
+  position: absolute;
+  left: 50%;
+  bottom: 44px;
+  transform: translateX(-50%);
+  z-index: 35;
+  width: min(760px, 92%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px;
+  background: linear-gradient(rgba(24, 19, 12, 0.94), rgba(14, 11, 7, 0.94));
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px rgba(210, 173, 98, 0.6), 0 10px 24px rgba(0, 0, 0, 0.5);
+  color: var(--parch);
+  font: 700 20px/1.5 var(--font-body);
+  pointer-events: none;
+  animation: fade-in 0.2s;
+}
+.commentary__who { flex: none; padding: 3px 10px; font: 800 14px var(--font-display); letter-spacing: 0.1em; color: #fff; }
+.commentary--p1 .commentary__who { background: var(--p1); }
+.commentary--p2 .commentary__who { background: var(--p2); }
+.commentary.is-key { box-shadow: 0 0 0 1px #000, 0 0 0 3px var(--gold-hi), 0 0 24px rgba(244, 220, 156, 0.45); }
+.commentary.is-key .commentary__text { color: var(--gold-hi); }
+.is-tall .commentary { bottom: 540px; width: 860px; font-size: 24px; }

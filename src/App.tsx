@@ -158,6 +158,12 @@ function Match({ mode, onLeave }: { mode: MatchMode; onLeave: () => void }) {
             {o.status !== 'open' ? 'サーバーに再接続しています…' : '相手の接続が切れました。戻るのを待っています…'}
           </div>
         )}
+        {info.commentary && info.commentary.text && (state.phase === 'capture' || state.phase === 'placement' || state.phase === 'battle') && (
+          <div key={info.commentary.key} className={`commentary commentary--${info.commentary.player.toLowerCase()} ${info.commentary.importance === 'key' ? 'is-key' : ''}`} role="status">
+            <span className="commentary__who">{info.commentary.player === 'P1' ? '青の陣' : '紅の陣'}</span>
+            <span className="commentary__text">{info.commentary.text}</span>
+          </div>
+        )}
         <ErrorToast message={error} onClose={clearError} />
       </div>
     </MatchContext.Provider>

@@ -5,6 +5,7 @@ import { mustPass } from '../engine/battle';
 import { UI_TIMING } from '../data/gameConfig';
 import { chooseBattleAction, chooseCaptureCell, choosePlacement, type CpuLevel } from '../ai/cpu';
 import { RoomConnection, type ConnStatus } from '../net/online';
+import { explainBattleAction, explainCapture, PLACEMENT_COMMENTARY, type Commentary } from '../ai/explain';
 import type { ServerMsg } from '../net/protocol';
 import { newSeed } from './useGame';
 
@@ -40,6 +41,8 @@ export interface MatchInfo {
   online: OnlineInfo | null;
   /** 陣営名に添える呼び名（あなた / CPU / 相手）。同じPCなら空 */
   labelOf: (p: PlayerId) => string;
+  /** 観戦モードの解説字幕（CPUがなぜその手にしたか） */
+  commentary: (Commentary & { player: PlayerId; key: number }) | null;
 }
 
 const LOCAL_INFO: MatchInfo = {
@@ -54,6 +57,7 @@ const LOCAL_INFO: MatchInfo = {
   leave: () => {},
   online: null,
   labelOf: () => '',
+  commentary: null,
 };
 
 export const MatchContext = createContext<MatchInfo>(LOCAL_INFO);
@@ -68,6 +72,9 @@ export const AUTO_STEP_MS = {
   cpuCaptureMin: 1100,
   cpuCaptureJitter: 900,
 };
+
+/** 観戦モードで字幕を読ませる間(ms) */
+export const WATCH_MS = { capture: 1100, placement: 2200, move: 1300, keyMove: 2800 };
 
 /**
  * 対局の進行役。同じPC・CPU・オンラインの違いをここに閉じ込め、
@@ -86,6 +93,8 @@ export function useMatch(mode: MatchMode, onLeave: () => void) {
   const meRef = useRef<PlayerId>('P1');
   const [online, setOnline] = useState<OnlineInfo | null>(mode.kind === 'online' ? { code: mode.code, status: 'connecting', stage: 'connecting', peerOnline: false } : null);
   const [rematchReady, setRematchReady] = useState<PlayerId[]>([]);
+  const [commentary, setCommentary] = useState<MatchInfo['commentary']>(null);
+  const say = (player: PlayerId, c: Commentary) => setCommentary({ ...c, player, key: Date.now() });
   const connRef = useRef<RoomConnection | null>(null);
   const bump = () => setVersion((v) => v + 1);
 
@@ -243,7 +252,13 @@ export function useMatch(mode: MatchMode, onLeave: () => void) {
         const side = c.currentPlayer;
         const first = c.lastResult === null && c.missCount === 0 && !c.capturedBy.P1 && !c.capturedBy.P2;
         const wait = (first ? UI_TIMING.hideAnimMs : 0) + AUTO_STEP_MS.cpuCaptureMin + Math.random() * AUTO_STEP_MS.cpuCaptureJitter;
-        later(wait, () => applyNow({ type: 'SUBMIT_ANSWER', player: side, answer: chooseCaptureCell(stateRef.current, levelOf(side)) }));
+        later(wait, () => {
+          const answer = chooseCaptureCell(stateRef.current, levelOf(side));
+          if (mode.kind !== 'watch') return applyNow({ type: 'SUBMIT_ANSWER', player: side, answer });
+          // 観戦：狙いを字幕で見せてからタップ
+          say(side, explainCapture(stateRef.current, side, answer));
+          later(WATCH_MS.capture, () => applyNow({ type: 'SUBMIT_ANSWER', player: side, answer }));
+        });
       }
     } else if (st.phase === 'placement') {
       const p = st.placement!;
@@ -253,7 +268,8 @@ export function useMatch(mode: MatchMode, onLeave: () => void) {
         applyNow({ type: 'START_PLACING', player: 'P1' }); // 自分の番は受け渡し画面を出さない
       } else if (isCpuSide(p.current)) {
         const cpuSide = p.current;
-        later(mode.kind === 'watch' ? 1200 : 400, () => {
+        if (mode.kind === 'watch' && p.stage === 'handoff') say(cpuSide, PLACEMENT_COMMENTARY);
+        later(mode.kind === 'watch' ? WATCH_MS.placement : 400, () => {
           const cur = stateRef.current;
           const acts: Action[] = [];
           if (cur.placement!.stage === 'handoff') acts.push({ type: 'START_PLACING', player: cpuSide });
@@ -267,8 +283,12 @@ export function useMatch(mode: MatchMode, onLeave: () => void) {
       if (isCpuSide(cur)) {
         later(AUTO_STEP_MS.cpuThink, () => {
           const a = chooseBattleAction(stateRef.current, levelOf(cur));
-          if (a.type === 'MOVE') setInc(a);
-          else applyNow(a);
+          const play = () => (a.type === 'MOVE' ? setInc(a) : applyNow(a));
+          if (mode.kind !== 'watch') return play();
+          // 観戦：理由を字幕で出し、読める間をおいてから指す（勝負どころは長め）
+          const c = explainBattleAction(stateRef.current, a);
+          say(cur, c);
+          later(c.importance === 'key' ? WATCH_MS.keyMove : WATCH_MS.move, play);
         });
       } else if (mine(cur) && mustPass(st)) {
         later(AUTO_STEP_MS.autoPass, () => dispatch({ type: 'PASS', player: cur }));
@@ -300,6 +320,7 @@ export function useMatch(mode: MatchMode, onLeave: () => void) {
     rematchReady,
     leave,
     online,
+    commentary: mode.kind === 'watch' ? commentary : null,
     labelOf: (p) =>
       mode.kind === 'local'
         ? ''
