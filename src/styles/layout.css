@@ -188,3 +188,34 @@ img { display: block; }
 .step img { width: 64px; height: 64px; object-fit: contain; }
 .step h3 { margin: 0 0 2px; font: 800 18px var(--font-display); letter-spacing: 0.12em; color: var(--gold-hi); }
 .step p { margin: 0; font-size: var(--fs-xs); color: var(--text-dim); line-height: 1.6; }
+
+/* ============================================================
+   縦レイアウト（900×1600：スマホ縦持ち・ショート動画）
+   上から：手番プレート／相手の陣営／盤／自分の陣営／両陣営の魔獣一覧
+   ============================================================ */
+.is-tall {
+  --board-size: 880px;
+  --hud-h: 84px;
+}
+.is-tall .stage {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto var(--hud-h) var(--board-size) var(--hud-h) minmax(0, 1fr);
+  grid-template-areas:
+    'plate plate'
+    'top top'
+    'board board'
+    'bottom bottom'
+    'left right';
+  gap: 10px;
+  padding: 12px 10px 12px;
+}
+.is-tall .hud,
+.is-tall .stage__body { display: contents; }
+.is-tall .hud__plate { grid-area: plate; min-height: 92px; min-width: 0; }
+.is-tall .banner--p2 { grid-area: top; }
+.is-tall .banner--p1 { grid-area: bottom; }
+.is-tall .stage--viewer-p2 .banner--p1 { grid-area: top; }
+.is-tall .stage--viewer-p2 .banner--p2 { grid-area: bottom; }
+.is-tall .stage__center { grid-area: board; }
+.is-tall .stage__side--left { grid-area: left; padding: 0; }
+.is-tall .stage__side--right { grid-area: right; padding: 0; }
