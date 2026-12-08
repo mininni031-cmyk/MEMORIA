@@ -9,7 +9,7 @@ import { Board } from './Board';
 import { Flag } from './Flag';
 import { FlipContext, Monster } from './Monster';
 import { useMatchInfo } from '../hooks/useMatch';
-import { BoardBanner, Hud, KeyHint, PlayerTag, Roster, Stage } from './common';
+import { BoardBanner, Hud, KeyHint, PLAYER_NAME, PlayerTag, Roster, Stage } from './common';
 
 interface Props {
   state: GameState;
@@ -316,7 +316,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
           keyHint: active ? String(getMonster(p.defId).rank) : undefined,
         };
       });
-    return <Roster player={owner} entries={entries} title={owner === b.current && !readOnly ? '手番' : undefined} />;
+    return <Roster player={owner} entries={entries} title={owner === b.current && !readOnly ? `${PLAYER_NAME[owner]}の魔獣・手番` : undefined} />;
   };
 
   const protectedFlag = isFlagProtected(b, cfg);

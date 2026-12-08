@@ -294,7 +294,7 @@
 .monster--board.monster--p1::before { background: radial-gradient(ellipse, rgba(140, 198, 245, 0.95) 0%, rgba(63, 134, 201, 0.85) 45%, rgba(23, 58, 98, 0) 72%); }
 .monster--board.monster--p2::before { background: radial-gradient(ellipse, rgba(245, 160, 143, 0.95) 0%, rgba(204, 74, 62, 0.85) 45%, rgba(94, 26, 22, 0) 72%); }
 .monster--board.monster--p2 .monster__img { transform: rotate(180deg); }
-.monster--board:not(:has(.monster__card)) .monster__body { height: 74%; margin: auto; }
+.monster--board:not(:has(.monster__card)) .monster__body { height: 88%; margin: auto; }
 
 /* 記憶フェーズの中央マス：カードを大きく */
 .monster--large .monster__card { position: absolute; top: 4%; left: 50%; transform: translateX(-50%); width: 70%; height: 70%; z-index: 3; }
@@ -755,10 +755,6 @@
    影のフィルターや常時アニメはGPU負荷が高く、端末によっては落ちるため外す
    ============================================================ */
 @media (hover: none), (pointer: coarse) {
-  .monster__img,
-  .flag__img,
-  .flag__placeholder,
-  .piece-wrap.is-rider .monster__body,
   .curtain__crest { filter: none !important; }
   .btn:hover:not(:disabled),
   .dpad__btn:hover:not(:disabled) { filter: none; }
