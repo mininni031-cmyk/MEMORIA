@@ -285,9 +285,11 @@ export function CapturePhase({ state, dispatch }: Props) {
                     ))}
                   </ul>
                 )}
-                <button className={`btn btn--primary ${animDone ? 'is-auto' : ''}`} disabled={!animDone} onClick={() => dispatch({ type: 'ACK_CAPTURE_RESULT' })}>
-                  次へ <KeyHint k="Enter" />
-                </button>
+                {match.controls.length > 0 && (
+                  <button className={`btn btn--primary ${animDone ? 'is-auto' : ''}`} disabled={!animDone} onClick={() => dispatch({ type: 'ACK_CAPTURE_RESULT' })}>
+                    次へ <KeyHint k="Enter" />
+                  </button>
+                )}
               </div>
             )}
           </Tablet>
