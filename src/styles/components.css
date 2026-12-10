@@ -905,3 +905,24 @@
 .is-tall .roster--palette .monster--panel .monster__card,
 .is-tall .roster--palette .monster--panel .monster__body { width: 40px; height: 40px; }
 .is-tall .roster--palette .unit__note { display: none; }
+
+/* ---------- 手札（スマホのバトル） ---------- */
+.roster--hand .roster__list { grid-template-rows: none; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.roster--hand .unit {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  padding: 12px 6px 10px;
+  text-align: center;
+}
+.roster--hand .unit__rank { position: absolute; top: 6px; left: 6px; width: 26px; height: 26px; font-size: 11px; }
+.roster--hand .monster--panel { flex-direction: column; gap: 6px; }
+.roster--hand .monster--panel .monster__body { width: 104px; height: 104px; }
+.roster--hand .monster--panel .monster__card { width: 80px; height: 80px; }
+.roster--hand .unit__meta { align-items: center; width: 100%; }
+.roster--hand .unit__meta strong { font-size: 18px; max-width: 100%; }
+.roster--hand .unit__meta small { font-size: 14px; }
+.roster--hand .unit__note { font-size: 12px; line-height: 1.35; }
+.roster--hand .key { display: none; }

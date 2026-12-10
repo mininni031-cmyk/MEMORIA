@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Action, Coord, GameState, MonsterPiece } from '../types/game';
+import type { Action, Coord, GameState, MonsterPiece, PlayerId } from '../types/game';
 import { getMonster } from '../data/monsters';
 import { UI_TIMING } from '../data/gameConfig';
 import { BLOCK_REASON_TEXT, evaluateMove, flagAuraRadius, isFlagProtected, legalMoves, torusDistance, type MoveEvaluation } from '../engine/collision';
@@ -10,6 +10,7 @@ import { Flag } from './Flag';
 import { FlipContext, Monster } from './Monster';
 import { useMatchInfo } from '../hooks/useMatch';
 import { BoardBanner, Hud, KeyHint, PLAYER_NAME, PlayerTag, Roster, Stage } from './common';
+import { useLayout } from './ScaledViewport';
 
 interface Props {
   state: GameState;
@@ -57,6 +58,9 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
   // この画面で今操作できるか（CPU・相手の手番や再生中は不可）
   const canAct = !readOnly && match.controls.includes(b.current) && !match.incoming;
   const flip = match.viewer === 'P2';
+  // スマホ（縦画面）：盤の上に動きカードを出さず、下に手札5枚。相手の一覧は出さない（相手の魔獣はタップで確認）
+  const handMode = useLayout() === 'tall' && !readOnly;
+  const handOwner: PlayerId = match.mode.kind === 'watch' || !match.viewer ? b.current : match.viewer;
 
   useEffect(() => {
     setSelected(null);
@@ -194,7 +198,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
           <Monster
             defId={p.defId}
             owner={p.owner}
-            showCard={!anim && (options.some((o) => o.uid === p.uid) || inspect.includes(p.uid))}
+            showCard={!anim && (handMode ? inspect.includes(p.uid) && p.owner !== handOwner : options.some((o) => o.uid === p.uid) || inspect.includes(p.uid))}
             stunned={p.stunTurns > 0}
             selected={options.some((o) => o.uid === p.uid) && !!selected}
           />
@@ -251,8 +255,18 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
 
   // クリック：光っている着地点ならその動きを実行。自分の駒なら選択（もう一度押すと解除）
   const onCell = (x: number, y: number) => {
-    if (!canAct || anim) return;
     const here = { x, y };
+    // スマホ：相手の魔獣をタップすると、その動きカードを盤上に出す（もう一度で消す）
+    if (handMode && !anim) {
+      const foes = b.pieces.filter((q) => sameCoord(q.pos, here) && q.owner !== handOwner).map((q) => q.uid);
+      const isTarget = !!selected && options.some((o) => o.ev.legal && sameCoord(o.ev.route[o.ev.route.length - 1], here));
+      if (foes.length && !isTarget) {
+        setInspect((cur) => (cur.some((u) => foes.includes(u)) ? [] : foes));
+        return;
+      }
+      setInspect([]);
+    }
+    if (!canAct || anim) return;
     if (selected) {
       const target = options.find((o) => o.ev.legal && sameCoord(o.ev.route[o.ev.route.length - 1], here));
       if (target) {
@@ -271,7 +285,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
 
   const onHover = (cell: Coord | null) => {
     // 動きカードはカーソルを乗せた魔獣だけに出す（相手の魔獣も確認できる）
-    setInspect(cell && !anim ? b.pieces.filter((q) => sameCoord(q.pos, cell)).map((q) => q.uid) : []);
+    if (!handMode) setInspect(cell && !anim ? b.pieces.filter((q) => sameCoord(q.pos, cell)).map((q) => q.uid) : []);
     if (!canAct || anim) return;
     const own = cell ? ownAt(cell) : [];
     setHovered(own.length ? own[0].uid : null);
@@ -300,7 +314,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
   // 選んだ魔獣が動けないときだけ、理由を盤の下に短く出す
   const blockedText = selected && primary && !primary.ev.legal && !alt ? (primary.ev.reason ? BLOCK_REASON_TEXT[primary.ev.reason] : '動けない') : null;
 
-  const rosterFor = (owner: 'P1' | 'P2') => {
+  const rosterFor = (owner: 'P1' | 'P2', hand = false) => {
     const active = canAct && b.current === owner && !anim;
     const entries = b.pieces
       .filter((p) => p.owner === owner)
@@ -326,6 +340,7 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
           keyHint: active ? String(getMonster(p.defId).rank) : undefined,
         };
       });
+    if (hand) return <Roster player={owner} entries={entries} className="roster--hand" title={`${PLAYER_NAME[owner]}の手札${owner === b.current ? '・手番' : ''}`} />;
     return <Roster player={owner} entries={entries} title={owner === b.current && !readOnly ? `${PLAYER_NAME[owner]}の魔獣・手番` : undefined} />;
   };
 
@@ -373,8 +388,9 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
           {!readOnly && !protectedFlag && auraR === 0 && !(auraNext !== null && auraNext - b.turnCount <= 6) && lastNote && <div className="hud__note">{lastNote}</div>}
         </Hud>
       }
-      left={rosterFor('P1')}
-      right={rosterFor('P2')}
+      className={handMode ? 'stage--hand' : ''}
+      left={handMode ? rosterFor(handOwner, true) : rosterFor('P1')}
+      right={handMode ? undefined : rosterFor('P2')}
     >
       <Board
         size={cfg.boardSize}

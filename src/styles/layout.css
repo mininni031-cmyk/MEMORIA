@@ -224,3 +224,7 @@ img { display: block; }
 .stage__side > .roster:has(+ .rule-guide) { flex: 1; }
 .is-tall .stage__side > .roster:has(+ .rule-guide) { display: none; }
 .is-tall .stage__side > .rule-guide { flex: 1; }
+
+/* ---------- スマホのバトル：下に手札5枚（相手の一覧は出さない） ---------- */
+.is-tall .stage--hand .stage__side--left { grid-area: 5 / 1 / 6 / 3; }
+.is-tall .stage--hand .stage__side--right { display: none; }

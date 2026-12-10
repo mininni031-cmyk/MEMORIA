@@ -80,6 +80,7 @@ export function Stage({
   phase,
   guide,
   guideSide = 'left',
+  className = '',
 }: {
   hud: ReactNode;
   left?: ReactNode;
@@ -89,11 +90,12 @@ export function Stage({
   /** 左右どちらかの列の下に出す説明。縦画面ではその列の陣営一覧と入れ替わる（陣営は上下の帯にも出ているため） */
   guide?: ReactNode;
   guideSide?: 'left' | 'right';
+  className?: string;
 }) {
   // 縦レイアウトでは自分の陣営を下に置く（紅の陣から見るオンライン対戦では上下を入れ替える）
   const viewerP2 = useMatchInfo().viewer === 'P2';
   return (
-    <div className={`stage stage--${phase} ${viewerP2 ? 'stage--viewer-p2' : ''}`}>
+    <div className={`stage stage--${phase} ${viewerP2 ? 'stage--viewer-p2' : ''} ${className}`}>
       {hud}
       <div className="stage__body">
         <aside className="stage__side stage__side--left">
@@ -188,10 +190,22 @@ export interface RosterEntry {
 }
 
 /** 陣営の魔獣一覧（ランク順）。捕獲済みモンスターの画像と固有経路を常時確認できる */
-export function Roster({ player, entries, title, empty = '未捕獲' }: { player: PlayerId; entries: RosterEntry[]; title?: ReactNode; empty?: string }) {
+export function Roster({
+  player,
+  entries,
+  title,
+  empty = '未捕獲',
+  className = '',
+}: {
+  player: PlayerId;
+  entries: RosterEntry[];
+  title?: ReactNode;
+  empty?: string;
+  className?: string;
+}) {
   const sorted = [...entries].sort((a, b) => getMonster(a.defId).rank - getMonster(b.defId).rank);
   return (
-    <section className={`roster roster--${player.toLowerCase()}`}>
+    <section className={`roster roster--${player.toLowerCase()} ${className}`}>
       <h3 className="roster__title">
         <Crest player={player} size={20} />
         {title ?? `${PLAYER_NAME[player]}の魔獣`}

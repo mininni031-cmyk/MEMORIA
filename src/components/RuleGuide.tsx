@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { GameConfig } from '../types/game';
+import { useLayout } from './ScaledViewport';
 
 /**
  * 戦闘が始まるまで（記憶と捕獲・布陣）の画面に出すルール早見。
@@ -10,7 +11,7 @@ type Page = { kicker: string; title: string; body: ReactNode };
 
 const ROTATE_MS = 8000;
 
-function battlePages(cfg: GameConfig): Page[] {
+function battlePages(cfg: GameConfig, tall: boolean): Page[] {
   const aura = cfg.flagAuraTurn;
   return [
     {
@@ -19,6 +20,7 @@ function battlePages(cfg: GameConfig): Page[] {
       body: (
         <>
           捕まえた魔獣は、バトルでも<strong>同じ動き方</strong>で進む。1手番に1体を選び、<strong>ちょうどランクの数</strong>だけ動く。
+          {tall && <>自分の魔獣は下の手札に並ぶ。<strong>相手の魔獣はタップ</strong>すると動き方が見える。</>}
         </>
       ),
     },
@@ -91,7 +93,8 @@ function placementPages(): Page[] {
 }
 
 export function RuleGuide({ phase, config, paused = false }: { phase: 'capture' | 'placement'; config: GameConfig; paused?: boolean }) {
-  const pages = [...(phase === 'capture' ? [capturePage(config)] : placementPages()), ...battlePages(config)];
+  const tall = useLayout() === 'tall';
+  const pages = [...(phase === 'capture' ? [capturePage(config)] : placementPages()), ...battlePages(config, tall)];
   const [i, setI] = useState(0);
   const [tick, setTick] = useState(0); // 手でめくったら自動送りの時計を戻す
 
