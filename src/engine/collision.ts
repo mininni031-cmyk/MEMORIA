@@ -48,6 +48,8 @@ export interface MoveEvaluation {
   carryTarget?: MonsterPiece;
   /** 経路の途中で拾って背負う味方 */
   pickup?: MonsterPiece;
+  /** 終盤ルール：旗の隣への着地で勝ち */
+  auraWin?: boolean;
   /** 背負われていた魔獣が降りる移動か */
   dismount?: boolean;
   /** 一緒に運ばれる上の魔獣 */
@@ -60,12 +62,14 @@ export function evaluateMove(
   uid: string,
   config: GameConfig,
   player: PlayerId = battle.current,
+  mirror = false,
 ): MoveEvaluation {
   const piece = battle.pieces.find((p) => p.uid === uid);
   if (!piece || piece.owner !== player) return { legal: false, reason: 'notYourPiece', route: [] };
 
   const def = getMonster(piece.defId);
-  const route = traceRoute(piece.pos, def.path, piece.owner, config.boardSize);
+  const path = mirror && config.allowMirror ? def.path.replace(/[LR]/g, (c) => (c === 'L' ? 'R' : 'L')) : def.path;
+  const route = traceRoute(piece.pos, path, piece.owner, config.boardSize);
   const dismount = !!piece.ridingOn;
   const rider = piece.carrying ? battle.pieces.find((p) => p.uid === piece.carrying) : undefined;
   const base = { route, dismount, rider };
@@ -91,19 +95,27 @@ export function evaluateMove(
   const withPick = { ...base, pickup };
 
   const landing = route[route.length - 1];
-  if (sameCoord(landing, piece.pos)) return { ...withPick, legal: true, outcome: 'move' };
+  // 終盤：相手の旗の上下左右に着地しても勝ち
+  const enemyFlag = battle.flags[player === 'P1' ? 'P2' : 'P1'];
+  const n = config.boardSize;
+  const ddx = Math.min(Math.abs(landing.x - enemyFlag.x), n - Math.abs(landing.x - enemyFlag.x));
+  const ddy = Math.min(Math.abs(landing.y - enemyFlag.y), n - Math.abs(landing.y - enemyFlag.y));
+  const radius = flagAuraRadius(battle.turnCount, config);
+  const aura = ddx + ddy >= 1 && ddx + ddy <= radius;
+  const auraWin = (ev: MoveEvaluation): MoveEvaluation => (aura && ev.legal ? { ...ev, outcome: 'win', auraWin: true } : ev);
+  if (sameCoord(landing, piece.pos)) return auraWin({ ...withPick, legal: true, outcome: 'move' });
   const occ = occupantAt(battle, landing);
-  if (occ.kind === 'empty') return { ...withPick, legal: true, outcome: 'move' };
+  if (occ.kind === 'empty') return auraWin({ ...withPick, legal: true, outcome: 'move' });
 
   if (occ.kind === 'monster') {
     if (occ.piece.owner === player) {
       // 味方：背負いルールが有効で、自分が誰も背負っておらず、相手が1体だけなら背負う
       const canCarry = config.allowCarry && !piece.carrying && !pickup && !occ.rider && !occ.piece.carrying;
-      if (canCarry) return { ...withPick, legal: true, outcome: 'carry', carryTarget: occ.piece };
+      if (canCarry) return auraWin({ ...withPick, legal: true, outcome: 'carry', carryTarget: occ.piece });
       return { ...withPick, legal: false, reason: 'ownMonster', blockedAt: landing };
     }
     if (dismount) return { ...withPick, legal: false, reason: 'dismountSwap', blockedAt: landing };
-    return { ...withPick, legal: true, outcome: 'swap', swapWith: occ.piece };
+    return auraWin({ ...withPick, legal: true, outcome: 'swap', swapWith: occ.piece });
   }
 
   // 旗
@@ -112,10 +124,42 @@ export function evaluateMove(
   return { ...withPick, legal: true, outcome: 'win' };
 }
 
+/**
+ * 旗の守りが崩れる範囲（マス数）。flagAuraTurn 手目から1マス、以後 flagAuraStep 手ごとに1マスずつ広がる。
+ * この範囲（旗からの距離）に着地しても旗を奪ったことになる。
+ */
+export function flagAuraRadius(turnCount: number, config: GameConfig): number {
+  if (config.flagAuraTurn === null || turnCount < config.flagAuraTurn) return 0;
+  return 1 + Math.floor((turnCount - config.flagAuraTurn) / config.flagAuraStep);
+}
+
+/** 盤の端がつながった状態での距離 */
+export function torusDistance(a: { x: number; y: number }, b: { x: number; y: number }, n: number): number {
+  const dx = Math.abs(a.x - b.x);
+  const dy = Math.abs(a.y - b.y);
+  return Math.min(dx, n - dx) + Math.min(dy, n - dy);
+}
+
 export function legalMoves(battle: BattleState, player: PlayerId, config: GameConfig): string[] {
   return battle.pieces
-    .filter((p) => p.owner === player && evaluateMove(battle, p.uid, config, player).legal)
+    .filter(
+      (p) =>
+        p.owner === player &&
+        (evaluateMove(battle, p.uid, config, player).legal || (config.allowMirror && evaluateMove(battle, p.uid, config, player, true).legal)),
+    )
     .map((p) => p.uid);
+}
+
+/** 指せる手の一覧（左右反転を含む）。左右対称の動き（直進）は反転しても同じなので1つにまとめる */
+export function legalActions(battle: BattleState, player: PlayerId, config: GameConfig): { uid: string; mirror: boolean }[] {
+  const out: { uid: string; mirror: boolean }[] = [];
+  for (const p of battle.pieces) {
+    if (p.owner !== player) continue;
+    if (evaluateMove(battle, p.uid, config, player).legal) out.push({ uid: p.uid, mirror: false });
+    const sym = !/[LR]/.test(getMonster(p.defId).path);
+    if (config.allowMirror && !sym && evaluateMove(battle, p.uid, config, player, true).legal) out.push({ uid: p.uid, mirror: true });
+  }
+  return out;
 }
 
 export function hasLegalMove(battle: BattleState, player: PlayerId, config: GameConfig): boolean {

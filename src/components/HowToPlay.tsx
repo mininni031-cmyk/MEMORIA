@@ -172,18 +172,20 @@ const PAGES: { kicker: string; title: string; body: ReactNode; art: ReactNode }[
     body: (
       <>
         <p>動き方の最後のマスが<strong>相手の旗</strong>なら、その瞬間に勝利。</p>
-        <p>100手で決着しなければ引き分け。相手の魔獣の動き方を読み、旗への道をふさごう。</p>
+        <p>長引くと<strong>旗の守りが崩れる</strong>。30手目からは旗の上下左右に着地しても勝ち、60手目・90手目でさらに範囲が広がる。</p>
       </>
     ),
     art: (
       <Mini
         cells={{
           '2,0': { flag: 'P2', mark: 'land', label: '奪取!' },
+          '1,0': { mark: 'swap', label: '30手〜' },
+          '3,0': { mark: 'swap', label: '30手〜' },
           '2,1': { mark: 'path' },
           '2,2': { mark: 'path' },
           '2,3': { m: 'R3_01' },
         }}
-        caption="旗のマスにちょうど着地"
+        caption="旗のマスに着地（長引くと周りでもOK）"
       />
     ),
   },

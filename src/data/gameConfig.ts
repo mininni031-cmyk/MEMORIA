@@ -37,6 +37,10 @@ export const GAME_CONFIG: GameConfig = {
   firstTurnFlagProtection: true,
   /** 引き分けまでの最大手数 */
   maxBattleTurns: 100,
+  /** 30手目から旗の周り1マス、60手目から2マス、90手目から3マスへの着地でも勝ち（100手まで長引かせない） */
+  flagAuraTurn: 30,
+  flagAuraStep: 30,
+  allowMirror: false,
   /** 同一局面の繰り返しによる引き分け回数 */
   repetitionLimit: 3,
   /** 実施するランクの順番 */

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Action, Coord, GameState, MonsterPiece } from '../types/game';
 import { getMonster } from '../data/monsters';
 import { UI_TIMING } from '../data/gameConfig';
-import { BLOCK_REASON_TEXT, evaluateMove, isFlagProtected, legalMoves, type MoveEvaluation } from '../engine/collision';
+import { BLOCK_REASON_TEXT, evaluateMove, flagAuraRadius, isFlagProtected, legalMoves, torusDistance, type MoveEvaluation } from '../engine/collision';
 import { mustPass } from '../engine/battle';
 import { sameCoord } from '../engine/movement';
 import { Board } from './Board';
@@ -206,9 +206,19 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
 
   const routeIndexOf = (opt: MoveOption | null, c: Coord) => (opt && !anim ? opt.ev.route.findIndex((r) => sameCoord(r, c)) : -1);
 
+  // 長期戦ルール：旗の守りが崩れた範囲（着地すれば勝ち）
+  const auraR = flagAuraRadius(b.turnCount, cfg);
+  const auraNext = cfg.flagAuraTurn === null ? null : b.turnCount < cfg.flagAuraTurn ? cfg.flagAuraTurn : cfg.flagAuraTurn + auraR * cfg.flagAuraStep;
+
   const cellClass = (x: number, y: number) => {
     const here = { x, y };
     const cls: string[] = [];
+    if (auraR > 0) {
+      for (const owner of ['P1', 'P2'] as const) {
+        const d = torusDistance(here, b.flags[owner], cfg.boardSize);
+        if (d >= 1 && d <= auraR) cls.push('is-aura', `is-aura-${owner.toLowerCase()}`);
+      }
+    }
     const i = routeIndexOf(primary, here);
     if (i >= 0 && primary) {
       cls.push('is-route');
@@ -354,7 +364,13 @@ export function BattlePhase({ state, dispatch, readOnly = false, overlay }: Prop
           sub={readOnly ? '対局終了' : <><PlayerTag player={b.current} /> の手番{turnWho && <span className="hud__who">（{turnWho}）</span>}</>}
         >
           {!readOnly && protectedFlag && <div className="hud__note">両者の初手が終わるまで旗は奪えない</div>}
-          {!readOnly && !protectedFlag && lastNote && <div className="hud__note">{lastNote}</div>}
+          {!readOnly && !protectedFlag && auraR > 0 && (
+            <div className="hud__note hud__note--aura">旗の守りが崩れた：旗の周り{auraR}マスに着地でも勝ち</div>
+          )}
+          {!readOnly && !protectedFlag && auraR === 0 && auraNext !== null && auraNext - b.turnCount <= 6 && (
+            <div className="hud__note hud__note--aura">あと{auraNext - b.turnCount}手で旗の守りが崩れる</div>
+          )}
+          {!readOnly && !protectedFlag && auraR === 0 && !(auraNext !== null && auraNext - b.turnCount <= 6) && lastNote && <div className="hud__note">{lastNote}</div>}
         </Hud>
       }
       left={rosterFor('P1')}

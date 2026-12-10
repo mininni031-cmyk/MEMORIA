@@ -50,6 +50,12 @@ export interface GameConfig {
   firstTurnFlagProtection: boolean;
   /** バトルの最大手数（パス含む）。到達で引き分け */
   maxBattleTurns: number;
+  /** この手数から旗の守りが崩れ、旗の周り（はじめは上下左右1マス）に着地しても勝ち。null で無効 */
+  flagAuraTurn: number | null;
+  /** 崩れる範囲が1マス広がる間隔（手数） */
+  flagAuraStep: number;
+  /** 動き方を左右反転して使ってもよい（例：前1→右1 を 前1→左1 として） */
+  allowMirror: boolean;
   /** 同一局面＋手番の出現回数がこの値に達したら引き分け */
   repetitionLimit: number;
   ranks: Rank[];
@@ -186,6 +192,6 @@ export type Action =
   | { type: 'REMOVE_ITEM'; player: PlayerId; item: string }
   | { type: 'CONFIRM_PLACEMENT'; player: PlayerId }
   | { type: 'START_BATTLE' }
-  | { type: 'MOVE'; player: PlayerId; uid: string }
+  | { type: 'MOVE'; player: PlayerId; uid: string; /** 左右反転した動き方で動く（allowMirror 時） */ mirror?: boolean }
   | { type: 'PASS'; player: PlayerId }
   | { type: 'REMATCH'; seed: number };

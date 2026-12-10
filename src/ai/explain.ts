@@ -59,6 +59,7 @@ export function explainBattleAction(state: GameState, action: Action): Commentar
   const next = applyAction(state, action);
 
   if (next.phase === 'result' && next.result?.winner === me) {
+    if (ev.auraWin) return { text: `守りが崩れた旗のすぐそばへ、${name}が着地。この一手で決着！`, importance: 'key' };
     return { text: `${name}の「${path}」がちょうど相手の旗に届く。この一手で決着！`, importance: 'key' };
   }
 

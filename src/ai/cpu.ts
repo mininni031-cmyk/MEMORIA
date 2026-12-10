@@ -1,7 +1,7 @@
 import type { Action, Coord, GameState, PlayerId } from '../types/game';
 import { applyAction } from '../engine/gameState';
 import { captureLanding } from '../engine/capture';
-import { evaluateMove, legalMoves } from '../engine/collision';
+import { evaluateMove, legalActions } from '../engine/collision';
 import { mustPass } from '../engine/battle';
 import { otherPlayer } from '../engine/errors';
 import { sameCoord } from '../engine/movement';
@@ -80,7 +80,7 @@ function torusDist(a: Coord, b: Coord, n: number) {
 function battleMoves(state: GameState): Action[] {
   const b = state.battle!;
   if (mustPass(state)) return [{ type: 'PASS', player: b.current }];
-  return legalMoves(b, b.current, state.config).map((uid) => ({ type: 'MOVE', player: b.current, uid }));
+  return legalActions(b, b.current, state.config).map(({ uid, mirror }) => ({ type: 'MOVE', player: b.current, uid, ...(mirror ? { mirror } : {}) }));
 }
 
 function tryApply(state: GameState, a: Action): GameState | null {

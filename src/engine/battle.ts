@@ -55,9 +55,9 @@ function endTurn(state: GameState, battle: BattleState, player: PlayerId, lastMo
   return { ...state, battle: next };
 }
 
-export function applyMove(state: GameState, player: PlayerId, uid: string): GameState {
+export function applyMove(state: GameState, player: PlayerId, uid: string, mirror = false): GameState {
   const battle = requireBattle(state, player);
-  const ev = evaluateMove(battle, uid, state.config, player);
+  const ev = evaluateMove(battle, uid, state.config, player, mirror);
   if (!ev.legal) throw new GameError(ev.reason ? BLOCK_REASON_TEXT[ev.reason] : '移動できません');
 
   const mover = battle.pieces.find((p) => p.uid === uid)!;
@@ -84,14 +84,14 @@ export function applyMove(state: GameState, player: PlayerId, uid: string): Game
     lastMove.dismount = true;
   }
 
-  const carried = ev.pickup ?? (ev.outcome === 'carry' ? ev.carryTarget : undefined);
+  const carried = ev.pickup ?? ev.carryTarget;
   if (carried) {
     const t = carried.uid;
     pieces = pieces.map((p) => (p.uid === uid ? { ...p, carrying: t } : p.uid === t ? { ...p, ridingOn: uid } : p));
     lastMove.carriedUid = t;
   }
 
-  if (ev.outcome === 'swap' && ev.swapWith) {
+  if (ev.swapWith) {
     // 位置交換：敵（背負っていれば2体とも）は移動元へ。所有者・移動経路は不変。次の自軍ターンのみ行動不可
     const enemy = ev.swapWith;
     const group = new Set([enemy.uid, ...(enemy.carrying ? [enemy.carrying] : [])]);
