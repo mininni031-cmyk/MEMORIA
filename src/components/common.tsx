@@ -72,16 +72,39 @@ export function TimerBar({ left, total }: { left: number; total: number }) {
 /* ================= 画面レイアウト ================= */
 
 /** 全フェーズ共通の舞台：上にHUD、中央に盤、左右に陣営 */
-export function Stage({ hud, left, right, children, phase }: { hud: ReactNode; left?: ReactNode; right?: ReactNode; children: ReactNode; phase: string }) {
+export function Stage({
+  hud,
+  left,
+  right,
+  children,
+  phase,
+  guide,
+  guideSide = 'left',
+}: {
+  hud: ReactNode;
+  left?: ReactNode;
+  right?: ReactNode;
+  children: ReactNode;
+  phase: string;
+  /** 左右どちらかの列の下に出す説明。縦画面ではその列の陣営一覧と入れ替わる（陣営は上下の帯にも出ているため） */
+  guide?: ReactNode;
+  guideSide?: 'left' | 'right';
+}) {
   // 縦レイアウトでは自分の陣営を下に置く（紅の陣から見るオンライン対戦では上下を入れ替える）
   const viewerP2 = useMatchInfo().viewer === 'P2';
   return (
     <div className={`stage stage--${phase} ${viewerP2 ? 'stage--viewer-p2' : ''}`}>
       {hud}
       <div className="stage__body">
-        <aside className="stage__side stage__side--left">{left}</aside>
+        <aside className="stage__side stage__side--left">
+          {left}
+          {guideSide === 'left' && guide}
+        </aside>
         <main className="stage__center">{children}</main>
-        <aside className="stage__side stage__side--right">{right}</aside>
+        <aside className="stage__side stage__side--right">
+          {right}
+          {guideSide === 'right' && guide}
+        </aside>
       </div>
     </div>
   );

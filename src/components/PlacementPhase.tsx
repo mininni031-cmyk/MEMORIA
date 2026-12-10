@@ -1,3 +1,4 @@
+import { RuleGuide } from './RuleGuide';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Action, GameState, PlayerId } from '../types/game';
 import { getMonster } from '../data/monsters';
@@ -215,6 +216,8 @@ function PlacementBoard({ state, dispatch, waiting }: Props & { waiting?: string
     <FlipContext.Provider value={flip}>
     <Stage
       phase="placement"
+      guide={<RuleGuide phase="placement" config={cfg} />}
+      guideSide="right"
       hud={
         <Hud
           teams={state.teams}

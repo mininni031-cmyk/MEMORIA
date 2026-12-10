@@ -1,3 +1,4 @@
+import { RuleGuide } from './RuleGuide';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Action, Coord, GameState } from '../types/game';
 import { getMonster } from '../data/monsters';
@@ -223,6 +224,7 @@ export function CapturePhase({ state, dispatch }: Props) {
   return (
     <Stage
       phase="capture"
+      guide={<RuleGuide phase="capture" config={cfg} paused={cap.stage === 'reveal' && revealStarted} />}
       hud={
         <Hud teams={state.teams} active={hudActive} title={<>RANK {roman(cap.rank)}<span className="hud__title-ja">記憶と捕獲</span></>} sub={hudSub}>
           {timer}

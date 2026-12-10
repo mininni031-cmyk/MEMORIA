@@ -219,3 +219,8 @@ img { display: block; }
 .is-tall .stage__center { grid-area: board; }
 .is-tall .stage__side--left { grid-area: left; padding: 0; }
 .is-tall .stage__side--right { grid-area: right; padding: 0; }
+
+/* ---------- ルール早見（戦闘前の画面） ---------- */
+.stage__side > .roster:has(+ .rule-guide) { flex: 1; }
+.is-tall .stage__side > .roster:has(+ .rule-guide) { display: none; }
+.is-tall .stage__side > .rule-guide { flex: 1; }

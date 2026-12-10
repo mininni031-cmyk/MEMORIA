@@ -860,3 +860,48 @@
 .board__cell.is-aura-p1 { box-shadow: inset 0 0 0 2px rgba(80, 140, 230, 0.7), inset 0 0 16px rgba(80, 140, 230, 0.35); }
 .board__cell.is-aura-p2 { box-shadow: inset 0 0 0 2px rgba(220, 80, 64, 0.75), inset 0 0 16px rgba(220, 80, 64, 0.35); }
 .hud__note--aura { color: #9a2414; font-weight: 800; }
+
+/* ---------- ルール早見 ---------- */
+.rule-guide {
+  position: relative;
+  margin: 3px;
+  background: linear-gradient(#f6ead0, #ead6aa);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px rgba(210, 173, 98, 0.7), 0 10px 24px rgba(0, 0, 0, 0.45);
+  padding: 12px 14px 10px;
+}
+.rule-guide__page {
+  all: unset;
+  display: grid;
+  gap: 4px;
+  cursor: pointer;
+  min-height: 132px;
+  align-content: start;
+  animation: rule-guide-in 0.35s ease-out;
+}
+.rule-guide__kicker { font: 800 12px var(--font-body); letter-spacing: 0.16em; color: var(--bronze); }
+.rule-guide__title { font: 800 19px var(--font-display); letter-spacing: 0.06em; color: var(--ink); }
+.rule-guide__body { font-size: var(--fs-sm); line-height: 1.65; color: var(--ink-soft); }
+.rule-guide__body strong { color: var(--ink); }
+.rule-guide__dots { display: flex; justify-content: center; gap: 7px; margin-top: 8px; }
+.rule-guide__dots button {
+  all: unset;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(93, 75, 53, 0.3);
+  cursor: pointer;
+}
+.rule-guide__dots button.is-on { background: var(--bronze); width: 20px; border-radius: 4px; }
+@keyframes rule-guide-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* 縦画面：陣営一覧の代わりに列いっぱいに出す */
+.is-tall .rule-guide { display: flex; flex-direction: column; padding: 14px 16px 12px; }
+.is-tall .rule-guide__page { flex: 1; min-height: 0; }
+.is-tall .rule-guide__title { font-size: 21px; }
+.is-tall .rule-guide__body { font-size: 17px; line-height: 1.6; }
+/* 縦画面の「配置する駒」：6段を収めるため絵と動きカードを小さくする */
+.is-tall .roster--palette .roster__list { gap: 4px; padding: 6px 8px; }
+.is-tall .roster--palette .monster--panel .monster__card,
+.is-tall .roster--palette .monster--panel .monster__body { width: 40px; height: 40px; }
+.is-tall .roster--palette .unit__note { display: none; }
